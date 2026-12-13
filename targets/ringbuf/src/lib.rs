@@ -67,6 +67,20 @@ impl<const CAP: usize> RingBuf<CAP> {
         }
     }
 
+    /// The `i`-th oldest byte (`get(0)` is the front), without removing it.
+    #[pure]
+    #[contract(
+        ensures = ret.is_some() == (i < self.len()),
+        ensures = i == 0 -> ret == self.peek(),
+    )]
+    pub fn get(&self, i: usize) -> Option<u8> {
+        if i < self.len {
+            self.buf.get((self.head + i) % CAP).copied()
+        } else {
+            None
+        }
+    }
+
     /// Append one byte, or return `Full` and change nothing.
     #[contract(
         ensures = ret.is_err() == old(self.is_full()),
@@ -74,6 +88,7 @@ impl<const CAP: usize> RingBuf<CAP> {
         ensures = ret.is_err() -> self.len() == old(self.len()),
         ensures = ret.is_ok() && old(self.is_empty()) -> self.peek() == Some(b),
         ensures = !old(self.is_empty()) -> self.peek() == old(self.peek()),
+        ensures = ret.is_ok() -> self.get(self.len() - 1) == Some(b),
     )]
     pub fn push(&mut self, b: u8) -> Result<(), Full> {
         if self.len == CAP {
@@ -108,6 +123,7 @@ impl<const CAP: usize> RingBuf<CAP> {
         ensures = ret.is_err() -> self.len() == old(self.len()),
         ensures = ret.is_ok() && old(self.is_empty()) && !data.is_empty() -> self.peek() == Some(data[0]),
         ensures = !old(self.is_empty()) -> self.peek() == old(self.peek()),
+        ensures = ret.is_ok() && !data.is_empty() -> self.get(self.len() - 1) == Some(data[data.len() - 1]),
     )]
     pub fn push_slice(&mut self, data: &[u8]) -> Result<(), Full> {
         if data.len() > CAP - self.len {
