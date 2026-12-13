@@ -1,5 +1,9 @@
 # Kontra
 
+**North star:** optimize coding for low-level development by AI — useful for real work such as graphics
+drivers and embedded devices — and it must work *provably* (measured or proven, misses reported).
+General fixes over patches.
+
 A contract layer for AI-written low-level Rust. Spec: `docs/superpowers/specs/2026-12-13-kontra-design.md`.
 Current plan: `docs/superpowers/plans/2026-12-13-kontra-m0-m1.md`. Resume from `PROGRESS.md`.
 
