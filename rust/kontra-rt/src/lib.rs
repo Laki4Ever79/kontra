@@ -43,10 +43,10 @@ pub fn violation_at(path: Option<&Path>, mut v: Violation) -> ! {
         .name()
         .filter(|n| *n != "main")
         .map(str::to_string);
-    if let Some(p) = path {
-        if let Err(e) = record_to(p, &v) {
-            eprintln!("kontra: could not write violation to {}: {e}", p.display());
-        }
+    if let Some(p) = path
+        && let Err(e) = record_to(p, &v)
+    {
+        eprintln!("kontra: could not write violation to {}: {e}", p.display());
     }
     panic!("kontra violation: {}: {}", v.contract_id, v.expr);
 }
