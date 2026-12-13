@@ -1,6 +1,6 @@
 # Kontra: a contract layer for AI-written low-level Rust — design
 
-Date: 2026-12-13. Status: reviewed by a builder check; awaiting user approval.
+Date: 2026-12-13. Status: approved by the user, 2026-12-13.
 ("Kontra" is a working name, Claude's call; rename freely.)
 
 ## 1. Intent
