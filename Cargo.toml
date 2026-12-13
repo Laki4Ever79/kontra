@@ -1,5 +1,5 @@
 [workspace]
-members = ["core", "rust/kontra-spec"]
+members = ["core", "rust/kontra-spec", "rust/kontra-rt"]
 resolver = "3"
 
 [workspace.package]
