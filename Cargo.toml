@@ -1,5 +1,5 @@
 [workspace]
-members = ["core", "rust/kontra-spec", "rust/kontra-rt", "rust/kontra-macros", "rust/kontra", "rust/kontra-extract", "ck"]
+members = ["core", "rust/kontra-spec", "rust/kontra-rt", "rust/kontra-macros", "rust/kontra", "rust/kontra-extract", "ck", "targets/ringbuf"]
 resolver = "3"
 
 [workspace.package]
