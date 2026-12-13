@@ -37,12 +37,30 @@ pub fn record_to(path: &Path, v: &Violation) -> std::io::Result<()> {
     f.flush()
 }
 
-/// Record a violation (to `path` if given) and panic.
+thread_local! {
+    static CAPTURE: std::cell::RefCell<Option<Vec<Violation>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Run `f`, collecting every violation raised on this thread instead of only panicking out.
+/// Returns the violations and whether `f` panicked (a violation always panics).
+pub fn capture<R>(f: impl FnOnce() -> R) -> (Vec<Violation>, bool) {
+    let saved = CAPTURE.with(|c| c.replace(Some(Vec::new())));
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f));
+    let got = CAPTURE.with(|c| c.replace(saved)).unwrap_or_default();
+    (got, result.is_err())
+}
+
+/// Record a violation (to `path` if given, and to an active `capture`) and panic.
 pub fn violation_at(path: Option<&Path>, mut v: Violation) -> ! {
     v.test = std::thread::current()
         .name()
         .filter(|n| *n != "main")
         .map(str::to_string);
+    CAPTURE.with(|c| {
+        if let Some(list) = c.borrow_mut().as_mut() {
+            list.push(v.clone());
+        }
+    });
     if let Some(p) = path
         && let Err(e) = record_to(p, &v)
     {
@@ -143,6 +161,22 @@ mod tests {
     #[test]
     fn no_report_path_still_panics() {
         assert!(catch_unwind(|| violation_at(None, sample("x#requires.0"))).is_err());
+    }
+
+    #[test]
+    fn capture_collects_violations() {
+        let (vs, panicked) = capture(|| violation_at(None, sample("c#ensures.0")));
+        assert!(panicked);
+        assert_eq!(vs.len(), 1);
+        assert_eq!(vs[0].contract_id, "c#ensures.0");
+        let (vs, panicked) = capture(|| 1 + 1);
+        assert!(!panicked && vs.is_empty());
+        // Nested captures do not leak into the outer one.
+        let (outer, _) = capture(|| {
+            let (inner, _) = capture(|| violation_at(None, sample("in#requires.0")));
+            assert_eq!(inner.len(), 1);
+        });
+        assert!(outer.is_empty());
     }
 
     #[test]

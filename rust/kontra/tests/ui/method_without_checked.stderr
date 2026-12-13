@@ -1,0 +1,5 @@
+error: method contracts need #[kontra::checked] on the impl block
+ --> tests/ui/method_without_checked.rs:4:8
+  |
+4 |     fn f(&self) {}
+  |        ^
