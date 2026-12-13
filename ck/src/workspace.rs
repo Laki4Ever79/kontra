@@ -8,8 +8,6 @@ use std::process::Command;
 pub struct Target {
     /// Cargo package name (for `-p`).
     pub name: String,
-    /// Library crate name (what `module_path!()` starts with).
-    pub crate_name: String,
     pub dir: PathBuf,
 }
 
@@ -49,12 +47,6 @@ struct Pkg {
     id: String,
     name: String,
     manifest_path: PathBuf,
-    targets: Vec<CargoTarget>,
-}
-#[derive(Deserialize)]
-struct CargoTarget {
-    name: String,
-    kind: Vec<String>,
 }
 
 fn tool(message: impl Into<String>) -> ToolError {
@@ -94,17 +86,7 @@ pub fn discover(path: &Path) -> Result<Workspace, ToolError> {
             if !dir.starts_with(&targets_dir) {
                 return None;
             }
-            let lib = p
-                .targets
-                .iter()
-                .find(|t| t.kind.iter().any(|k| k == "lib" || k == "rlib"));
-            let crate_name =
-                lib.map_or_else(|| p.name.replace('-', "_"), |t| t.name.replace('-', "_"));
-            Some(Target {
-                name: p.name,
-                crate_name,
-                dir,
-            })
+            Some(Target { name: p.name, dir })
         })
         .collect();
     targets.sort_by(|a, b| a.name.cmp(&b.name));
@@ -131,7 +113,6 @@ mod tests {
         assert_eq!(ws.root, fx.canonicalize().unwrap());
         assert_eq!(ws.targets.len(), 1, "{:?}", ws.targets);
         assert_eq!(ws.targets[0].name, "fx-a");
-        assert_eq!(ws.targets[0].crate_name, "fx_a");
         assert!(ws.targets[0].dir.ends_with("targets/a"));
         assert_eq!(ws.config.unsafe_allow, ["targets/a/src/raw.rs"]);
     }

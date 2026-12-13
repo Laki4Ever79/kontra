@@ -1,5 +1,6 @@
 //! `ck`: run Kontra's checking tiers fastest-first and report.
 mod cli;
+mod context;
 mod lock;
 mod render;
 mod tiers;
@@ -85,15 +86,41 @@ fn approve(ws: &Workspace) -> Result<i32, ToolError> {
     Ok(0)
 }
 
+fn show_context(ws: &Workspace, query: &str, json: bool) -> Result<i32, ToolError> {
+    let tool = |message: String| ToolError {
+        tier: None,
+        message,
+    };
+    let (irs, errors) = tiers::contracts::extract_all(ws);
+    if let Some(e) = errors.first() {
+        return Err(tool(format!("cannot read contracts: {}", e.message)));
+    }
+    let bugs = context::read_bug_lists(&ws.root).map_err(tool)?;
+    match context::context(&irs, &bugs, query) {
+        Ok(view) if json => {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&view).map_err(|e| tool(e.to_string()))?
+            );
+            Ok(0)
+        }
+        Ok(view) => {
+            print!("{}", context::render_text(&view));
+            Ok(0)
+        }
+        Err(msg) => {
+            eprintln!("ck context: {msg}");
+            Ok(1)
+        }
+    }
+}
+
 fn main() -> ExitCode {
     let cli = cli::Cli::parse();
     let result = workspace::discover(&cli.path).and_then(|ws| match &cli.cmd {
         None => check(&ws, &cli),
         Some(cli::Cmd::Approve) => approve(&ws),
-        Some(cli::Cmd::Context { .. }) => Err(ToolError {
-            tier: None,
-            message: "ck context arrives in Task 14".into(),
-        }),
+        Some(cli::Cmd::Context { query }) => show_context(&ws, query, cli.json),
     });
     match result {
         Ok(code) => ExitCode::from(u8::try_from(code).unwrap_or(3)),
