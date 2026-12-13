@@ -1,6 +1,5 @@
 //! A fixed-capacity byte ring buffer with a single owner (M1). The ISR/task split comes in M1b.
 #![cfg_attr(not(any(test, feature = "kontra")), no_std)]
-#![allow(clippy::unimplemented)]
 
 use kontra::{checked, contract, invariant, pure};
 
@@ -20,44 +19,52 @@ pub struct RingBuf<const CAP: usize> {
 impl<const CAP: usize> RingBuf<CAP> {
     #[contract(requires = CAP > 0, ensures = ret.is_empty(), ensures = ret.capacity() == CAP)]
     pub fn new() -> Self {
-        unimplemented!()
+        RingBuf {
+            buf: [0; CAP],
+            head: 0,
+            len: 0,
+        }
     }
 
     #[pure]
     #[contract(ensures = ret == CAP)]
     pub fn capacity(&self) -> usize {
-        unimplemented!()
+        CAP
     }
 
     #[pure]
     #[contract(ensures = ret <= self.capacity())]
     pub fn len(&self) -> usize {
-        unimplemented!()
+        self.len
     }
 
     #[pure]
     #[contract(ensures = ret == (self.len() == 0))]
     pub fn is_empty(&self) -> bool {
-        unimplemented!()
+        self.len == 0
     }
 
     #[pure]
     #[contract(ensures = ret == (self.len() == self.capacity()))]
     pub fn is_full(&self) -> bool {
-        unimplemented!()
+        self.len == CAP
     }
 
     #[pure]
     #[contract(ensures = ret == self.capacity() - self.len())]
     pub fn free(&self) -> usize {
-        unimplemented!()
+        CAP - self.len
     }
 
     /// The oldest byte, without removing it.
     #[pure]
     #[contract(ensures = ret.is_some() == !self.is_empty())]
     pub fn peek(&self) -> Option<u8> {
-        unimplemented!()
+        if self.len == 0 {
+            None
+        } else {
+            self.buf.get(self.head).copied()
+        }
     }
 
     /// Append one byte, or return `Full` and change nothing.
@@ -69,7 +76,15 @@ impl<const CAP: usize> RingBuf<CAP> {
         ensures = !old(self.is_empty()) -> self.peek() == old(self.peek()),
     )]
     pub fn push(&mut self, b: u8) -> Result<(), Full> {
-        unimplemented!()
+        if self.len == CAP {
+            return Err(Full);
+        }
+        let tail = (self.head + self.len) % CAP;
+        if let Some(slot) = self.buf.get_mut(tail) {
+            *slot = b;
+        }
+        self.len += 1;
+        Ok(())
     }
 
     /// Remove and return the oldest byte.
@@ -80,7 +95,10 @@ impl<const CAP: usize> RingBuf<CAP> {
         ensures = ret.is_none() -> self.len() == old(self.len()),
     )]
     pub fn pop(&mut self) -> Option<u8> {
-        unimplemented!()
+        let b = self.peek()?;
+        self.head = (self.head + 1) % CAP;
+        self.len -= 1;
+        Some(b)
     }
 
     /// Append all of `data`, or return `Full` and change nothing (all-or-nothing).
@@ -92,7 +110,13 @@ impl<const CAP: usize> RingBuf<CAP> {
         ensures = !old(self.is_empty()) -> self.peek() == old(self.peek()),
     )]
     pub fn push_slice(&mut self, data: &[u8]) -> Result<(), Full> {
-        unimplemented!()
+        if data.len() > CAP - self.len {
+            return Err(Full);
+        }
+        for &b in data {
+            self.push(b)?;
+        }
+        Ok(())
     }
 
     /// Move up to `out.len()` oldest bytes into `out`, returning how many were moved.
@@ -102,11 +126,18 @@ impl<const CAP: usize> RingBuf<CAP> {
         ensures = ret > 0 -> Some(out[0]) == old(self.peek()),
     )]
     pub fn pop_into(&mut self, out: &mut [u8]) -> usize {
-        unimplemented!()
+        let n = out.len().min(self.len);
+        for slot in out.iter_mut().take(n) {
+            if let Some(b) = self.pop() {
+                *slot = b;
+            }
+        }
+        n
     }
 
     #[contract(ensures = self.is_empty())]
     pub fn clear(&mut self) {
-        unimplemented!()
+        self.head = 0;
+        self.len = 0;
     }
 }
