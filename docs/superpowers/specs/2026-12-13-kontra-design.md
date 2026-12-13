@@ -1,7 +1,16 @@
 # Kontra: a contract layer for AI-written low-level Rust — design
 
-Date: 2026-12-13. Status: approved by the user, 2026-12-13.
+Date: 2026-12-13. Status: approved by the user, 2026-12-13. **Revision 2 (2026-12-13, after M1): north star,
+model state (§7.10), driver-class scope (§7.11), milestone order — pending user approval.**
 ("Kontra" is a working name, Claude's call; rename freely.)
+
+## 0. North star (user, 2026-12-13)
+
+Optimize coding for low-level development by AI. Kontra must be useful for real development work such as
+graphics drivers and embedded devices, and it must work **provably**: every claim is backed by measurement
+(the seeded-bug suite with blind controls) or by proof (bounded model checking), and misses are reported as
+prominently as catches. When a check misses a bug, the fix is a general mechanism for the bug class, never a
+clause aimed at the known bug.
 
 ## 1. Intent
 
@@ -46,7 +55,9 @@ precise machine-readable verdict, fix, repeat. Later users: Bringup's firmware a
 - Bringup integration. Designed for (JSON report, CLI), not built.
 - A paid, automated agent harness that measures AI with/without contracts. Later, and
   only after the free seeded-bug suite shows value (user's spending rule).
-- Supporting chips other than ESP32-C3 (RISC-V) on the hardware tiers.
+- Running on real hardware other than ESP32-C3 (RISC-V) in the hardware tiers. (Revision 2: driver-class
+  *code* — registers, DMA, command rings, memory ordering — is in scope on the host via simulated devices,
+  §7.11; real GPUs and PCIe hardware are not.)
 
 ## 4. Anti-goals (failure even if it "works")
 
@@ -295,6 +306,43 @@ contracts; guidance comes from the checker at the moment it is relevant (diagnos
   a new session resumes from the repo rather than chat history. `CLAUDE.md` stays
   short and points at `PROGRESS.md`, `ck` and `ck context`.
 
+### 7.10 Model state (Revision 2; the general fix for content bugs)
+
+M1 finding: a seeded wraparound bug in `ringbuf` was missed by the contracts, which pinned only the length and
+the front byte. Any collection-like type (ring buffers, queues, descriptor rings, command rings) has the same
+gap. The general mechanism is an abstract **model** that exists only for checking:
+
+- `#[model] fn model(&self) -> M` on a type: spec-only, compiled only with feature `kontra` (it may use `std`,
+  e.g. `Vec<u8>`), erased otherwise. It is the type's meaning; contracts are written over it.
+- Expression language gains sequence operations over models: concatenation (`++`), slicing (`s[a..b]`),
+  `len`, element access, sequence literals (`[b]`), and equality. `old(self.model())` snapshots the whole model.
+- Example: `push` ensures `ret.is_ok() -> self.model() == old(self.model()) ++ [b]`; `pop` ensures
+  `ret == old(self.model()).first() && self.model() == old(self.model())[1..]`.
+- Model functions are trusted spec code: listed in `kontra.lock`, changes need human approval.
+- The same models feed Kani harnesses (M4) and the preemption explorer (M1b), which become stronger when
+  contracts describe contents.
+- Acceptance test: the M1 seeded wrap bug (`% CAP` dropped in `push`) is caught with no clause written for it,
+  and `ringbuf`'s contracts become shorter, not longer.
+
+### 7.11 Driver-class scope (Revision 2)
+
+To serve graphics drivers and similar work, Kontra must handle these on the host, with simulated devices:
+
+- **Registers (MMIO):** typed register semantics (read-only, write-1-to-clear, reserved bits, read side
+  effects), access width, and contracts on register sequences (e.g. "enable only after reset completes").
+- **DMA and shared memory:** buffers the device reads/writes; ownership hand-off (CPU vs device), cache
+  maintenance and barriers as contract-visible events; "CPU must not touch a buffer the device owns".
+- **Command / descriptor rings:** producer-consumer rings shared with a device (head/tail registers,
+  doorbells, wrap, fences). Model state (§7.10) describes their contents.
+- **Memory ordering:** required orderings declared in contracts and checked (preemption explorer, `loom`
+  evaluation as in §7.5a), extended to CPU↔device ordering.
+- **Error paths:** timeouts, device hang and reset, partial completion; fault injection in device models.
+
+Driver-class target (after M2): a simulated device with registers, a descriptor ring, DMA buffers and
+interrupts, plus a driver for it, modelled on public, documented designs (e.g. virtio-style queues), with
+its own sourced seeded-bug list written before its contracts (honesty protocol). This is how "useful for
+graphics drivers" is measured rather than asserted. A real GPU driver is out of scope for the prototype.
+
 ## 8. Milestones
 
 - **M0** Toolchain: rustup (stable + one pinned nightly), riscv32imc target, clippy,
@@ -313,9 +361,14 @@ contracts; guidance comes from the checker at the moment it is relevant (diagnos
   and what macros couldn't express (input to front end C).
 - **M6** QEMU ESP32-C3 tier and typed registers.
 
+Revision 2 order (user, 2026-12-13): M0, M0b, M1 done → **M1c model state (§7.10)** → M1b preemption explorer →
+M2 → M3 → M4 (moved earlier in priority: proof is part of the north star) → **M4b driver-class target
+(§7.11)** with its own bug list → M5 seeded-bug suite over all targets → M6.
+
 Success for the prototype: after M5, the seeded-bug table shows contracts catching bugs
-plain tests miss, with tiers 1–3 under ~10 s incremental, and a written list of
-requirements for front end C.
+plain tests miss, **including on the driver-class target**, with tiers 1–3 under ~10 s incremental; Kani
+proves the core contracts of at least `ringbuf` and the driver's ring within stated bounds; and a written
+list of requirements for front end C.
 
 ## 9. Left to the builder
 
