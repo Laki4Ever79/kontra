@@ -62,7 +62,10 @@ fn check_clause(
     calls(&c.expr, &mut names);
     names.dedup();
     for n in names {
-        if BUILTIN_PURE.contains(&n.as_str())
+        // Constructors and enum variants (`Some`, `Ok`, `Full`) have no side effects.
+        let constructor = n.starts_with(|c: char| c.is_ascii_uppercase());
+        if constructor
+            || BUILTIN_PURE.contains(&n.as_str())
             || lookup(ir, owner_path, &n).is_some_and(|f| f.is_pure)
         {
             continue;
