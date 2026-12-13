@@ -265,11 +265,42 @@ caught on the host.
 - A `CLAUDE.md` in the repo telling a session to run `ck` after every edit and how to
   read diagnostics.
 
+### 7.9 Context, debugging and keeping the AI on track (user decision, 2026-12-13)
+
+**No free-text AI instructions in code.** Comments addressed to an AI are unchecked,
+rot silently, and are indistinguishable from prompt injection. Facts go in code as
+contracts; guidance comes from the checker at the moment it is relevant (diagnostic
+`hint`, `next_step`).
+
+- **`ck context <fn>`**: prints a compact slice for one function: its contracts, its
+  callees' contracts (not bodies, as in modular checking), linked datasheet facts, and
+  bug classes seen in similar code. This is what an AI session should load before
+  editing a function, instead of reading whole files.
+- **Sources on facts**: `#[source("SHT40 datasheet §4.5, Table 4")]` on contracts and on
+  simulator constants, so every number traces back to a document. `ck context` shows them.
+- **Debugging**: every failure carries a minimal counterexample and a step trace of
+  state (including ghost values); `ck replay <id>` reproduces it; `ck explain <id>`
+  walks the trace step by step.
+- **Contract-weakening guard**: `ck` compares contracts against the last approved
+  baseline (`kontra.lock`, committed). Any weaker `requires`/`ensures`/invariant/effect,
+  removed contract, or new trust annotation is reported as `needs_review` and fails
+  the run until a human approves it (`ck approve`, which updates the lock). "Weaker"
+  is syntactic in v0 (removed/changed clauses count), semantic later.
+- **Harness enforcement over memory** (Claude Code hooks, committed in `.claude/`):
+  run `ck` after every edit; block ending a task while `ck` fails; protect the
+  committed bug list, blind control tests and `kontra.lock` from edits by the agent.
+- **Contracts before code**: for each target the contracts are written and reviewed
+  first; the human reviews contracts (short), the machine checks code (long).
+- **`PROGRESS.md`**: milestone status and the next step, updated at each milestone, so
+  a new session resumes from the repo rather than chat history. `CLAUDE.md` stays
+  short and points at `PROGRESS.md`, `ck` and `ck context`.
+
 ## 8. Milestones
 
 - **M0** Toolchain: rustup (stable + one pinned nightly), riscv32imc target, clippy,
   Miri, proptest; Kani installed but only used by `--deep`. Record versions.
-- **M1** Core IR + diagnostics schema, `kontra-spec` parser, `#[contract]`/`#[invariant]`
+- **M1** `CLAUDE.md`, `PROGRESS.md`, hooks; core IR + diagnostics schema, `kontra.lock`
+  + weakening guard, `ck context`, `kontra-spec` parser, `#[contract]`/`#[invariant]`
   lowered to runtime checks, `ck` tiers 1+3 on `ringbuf`.
 - **M1b** Preemption explorer on `ringbuf` (task/ISR interleavings, replay).
 - **M2** SHT40 simulator with virtual time and faults; `sht40` driver with contracts and
