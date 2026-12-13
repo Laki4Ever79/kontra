@@ -1,0 +1,2 @@
+{"contract_id":"lt::double#requires.0","kind":"requires","function":"lt::double","file":"src/lib.rs","line":1,"col":31,"expr":"x < 10","inputs":[["x","50"]],"test":"hidden_violation"}
+{"contract_id":"lt::double#ensures.0","kind":"ensures","function":"lt::double","file":"src/lib.rs","line":1,"col":49,"expr":"ret == x * 2","inputs":[["x","3"]],"test":"violates_ensures"}

@@ -12,8 +12,11 @@ use std::process::ExitCode;
 use workspace::Workspace;
 
 fn check(ws: &Workspace, cli: &cli::Cli) -> Result<i32, ToolError> {
-    let mut runners: Vec<&dyn TierRunner<Workspace>> =
-        vec![&tiers::contracts::ContractsTier, &tiers::build::BuildTier];
+    let mut runners: Vec<&dyn TierRunner<Workspace>> = vec![
+        &tiers::contracts::ContractsTier,
+        &tiers::build::BuildTier,
+        &tiers::tests::TestsTier,
+    ];
     if cli.deep {
         runners.push(&tiers::deep::DeepTier);
     }
