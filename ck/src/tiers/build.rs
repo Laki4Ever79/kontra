@@ -30,6 +30,28 @@ pub const CLIPPY_ARGS: &[&str] = &[
 
 pub struct BuildTier;
 
+/// Strict clippy on the target's library only: `--no-deps` keeps workspace path
+/// dependencies (Kontra's own crates) out of the target's lint profile.
+#[must_use]
+pub fn clippy_args(package: &str) -> Vec<String> {
+    let mut args: Vec<String> = [
+        "clippy",
+        "-p",
+        package,
+        "--lib",
+        "--no-deps",
+        "--features",
+        "kontra",
+        "--message-format=json",
+        "--",
+    ]
+    .iter()
+    .map(|s| (*s).to_string())
+    .collect();
+    args.extend(CLIPPY_ARGS.iter().map(|s| (*s).to_string()));
+    args
+}
+
 fn in_workspace(file: &str, root: &Path) -> bool {
     !file.starts_with('/') && !file.starts_with('<') || Path::new(file).starts_with(root)
 }
@@ -95,7 +117,15 @@ pub fn map_compiler_message(line: &Value, root: &Path) -> Option<Diagnostic> {
     };
     let help = msg["children"]
         .as_array()
-        .and_then(|cs| cs.iter().find(|c| c["level"] == "help"))
+        .and_then(|cs| {
+            cs.iter().find(|c| {
+                c["level"] == "help"
+                    && !c["message"]
+                        .as_str()
+                        .unwrap_or("")
+                        .starts_with("for further information")
+            })
+        })
         .and_then(|c| c["message"].as_str())
         .map(str::to_string);
     let hint = help.unwrap_or_else(|| {
@@ -240,17 +270,8 @@ impl TierRunner<Workspace> for BuildTier {
                 ],
             )?;
             if check.is_empty() {
-                let mut args = vec![
-                    "clippy",
-                    "-p",
-                    &t.name,
-                    "--lib",
-                    "--features",
-                    "kontra",
-                    fmt,
-                    "--",
-                ];
-                args.extend_from_slice(CLIPPY_ARGS);
+                let args = clippy_args(&t.name);
+                let args: Vec<&str> = args.iter().map(String::as_str).collect();
                 all.extend(cargo(ws, &args)?);
             } else {
                 all.extend(check);
@@ -345,6 +366,26 @@ mod tests {
         assert!(map_compiler_message(&warning, root()).is_none());
         let aborting = serde_json::json!({"reason": "compiler-message", "message": {"level": "error", "message": "aborting due to 2 previous errors", "spans": [], "children": [], "code": null}});
         assert!(map_compiler_message(&aborting, root()).is_none());
+    }
+
+    #[test]
+    fn clippy_lints_only_the_target() {
+        let args = clippy_args("ringbuf");
+        assert!(args.contains(&"--no-deps".to_string()), "{args:?}");
+        let sep = args.iter().position(|a| a == "--").unwrap();
+        assert!(args[..sep].contains(&"ringbuf".to_string()));
+        assert!(args[sep..].contains(&"clippy::unwrap_used".to_string()));
+    }
+
+    #[test]
+    fn clippy_link_is_not_a_hint() {
+        let mut v = fixture("clippy.jsonl")
+            .into_iter()
+            .find(|v| v["message"]["code"]["code"] == "clippy::unwrap_used")
+            .unwrap();
+        v["message"]["children"] = serde_json::json!([{"level": "help", "message": "for further information visit https://example"}]);
+        let d = map_compiler_message(&v, root()).unwrap();
+        assert!(!d.hint.starts_with("for further information"), "{}", d.hint);
     }
 
     #[test]
