@@ -23,7 +23,15 @@ M1 done. Next: decide on the content-contract gap below, then write the plan for
 - **Seeded wrap bug (`% CAP` dropped in `push`): contracts MISSED it.** The contract-only sequence test
   (768 runs, CAP 1/3/8) recorded no violation; only plain example assertions in `tests/basic.rs` caught it.
   Cause: contracts pin the front byte and the length, not the bytes behind the front, and the buggy push
-  drops the byte silently (`get_mut` returns None). Fix options: a `#[pure] fn get(i)` (i-th oldest) with
+  drops the byte silently (`get_mut` returns None).
+- A targeted `get(i)` clause caught it but was reverted (user decision: general fixes, not patch fixes; a
+  clause written for a known seeded bug would also inflate M5). The miss stands.
+- **General fix (requirement for the next milestone): model / ghost state.** A type declares a spec-only
+  abstract model (e.g. `#[model] fn model(&self) -> Vec<u8>`, compiled only with feature `kontra`), and
+  contracts are written over it: `push` ensures `ret.is_ok() -> self.model() == old(self.model()) ++ [b]`.
+  That covers every content bug (wrap, middle of a slice, order) for every method, and is the spec's
+  "ghost (spec-only) state" (§2 goal 1). Needs: `#[model]`/ghost fns, sequence ops in the expression
+  language (`++`, slices, `len`), `old()` of a whole model. Re-run the same seeded wrap bug as its test. Fix options: a `#[pure] fn get(i)` (i-th oldest) with
   `push` ensuring `get(len()-1) == Some(b)` (needs human approval: new trust), or ghost state (later).
 
 ## Open findings
