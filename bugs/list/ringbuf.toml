@@ -1,0 +1,152 @@
+# Seeded bugs for ringbuf (M1) and ringbuf-spsc (M1b). Schema: bugs/SCHEMA.md.
+# Written before any ringbuf contract exists. Never edited after its commit.
+
+[[bug]]
+id = "rb-001"
+target = "ringbuf"
+class = "wrong_wrap"
+summary = "head/tail are kept as free-running u8 counters advanced with wrapping_add and only reduced with `% CAP` when indexing, so for a non-power-of-two CAP (e.g. 5) the slot sequence jumps when the counter wraps at 256 and pop() returns bytes out of order."
+source = "https://github.com/rust-embedded/heapless/issues/207"
+source_note = "heapless spsc::Queue wrapped head/tail only with wrapping_add (mod 2^8 for u8 indices) and applied the modulo only when accessing the array, which is wrong for non-power-of-two capacities; a 5-slot queue corrupts its order after ~70 rounds. Fixed by sacrificing one slot (CHANGELOG: 'now sacrifices one element for correctness (see issue #207)')."
+predicted_tier = "tests"
+predicted_why = "The struct invariant (head < CAP && tail < CAP, as in spec 7.2) fails on the first call after a counter passes CAP; stateful sequence tests with a non-power-of-two CAP also see FIFO order break after 256 pushes."
+
+[[bug]]
+id = "rb-002"
+target = "ringbuf"
+class = "off_by_one"
+summary = "Full/empty are told apart by sacrificing one slot (full when (tail+1)%CAP == head), so only CAP-1 bytes fit while capacity() reports CAP, and with CAP == 1 a fresh buffer reports is_empty() and is_full() at the same time."
+source = "https://github.com/rust-embedded/heapless/issues/214"
+source_note = "A heapless spsc Queue<_, 1> is both empty and full: `assert!(queue.is_empty()); assert!(!queue.is_full());` panics on a new queue, because the queue holds N-1 elements."
+predicted_tier = "tests"
+predicted_why = "push's contract (requires !is_full / len < capacity, ensures Ok and len == old(len)+1) fails when len == CAP-1; an invariant like is_empty() implies !is_full() fails at once for CAP == 1."
+
+[[bug]]
+id = "rb-003"
+target = "ringbuf"
+class = "wrong_wrap"
+summary = "push_slice that fills the buffer exactly to the end of storage leaves tail == CAP instead of wrapping it to 0, so the next push writes buf[CAP] and panics (or, with get_unchecked, writes past the array)."
+source = "https://github.com/rust-embedded/heapless/pull/702"
+source_note = "heapless Deque's TryFrom<[T; NS]> set back = NS even when the deque ended up full (NS == ND), leaving the back index one past the buffer; the fix sets back = 0 when full, and the added test pushes after a pop to hit the out-of-bounds slot."
+predicted_tier = "tests"
+predicted_why = "The invariant tail < CAP fails right after push_slice; boundary-value generation (data.len() == free()) hits it in a short sequence."
+
+[[bug]]
+id = "rb-004"
+target = "ringbuf"
+class = "wrong_wrap"
+summary = "pop_into on a wrapped buffer copies both segments correctly but then sets head = 0 instead of (head + n) % CAP, so len() reports more bytes than are stored and later pops return stale bytes."
+source = "https://github.com/rust-embedded/heapless/issues/694"
+source_note = "heapless Deque::make_contiguous, on a wrapped deque that is not full, moved the elements to back..back+len but set back = 0 instead of back + len, so len() grew (7 instead of 5 for capacity 8) and safe code read and dropped slots holding no value."
+predicted_tier = "tests"
+predicted_why = "pop_into's ensures (len == old(len) - ret) fails; needs a sequence that first wraps the buffer, which the stateful generator is built for."
+
+[[bug]]
+id = "rb-005"
+target = "ringbuf"
+class = "off_by_one"
+summary = "pop_into advances head once per copied segment inside its loop and then again by the total count at the end, so the read index overtakes the write index and the buffer then looks full of stale zero bytes."
+source = "https://github.com/embassy-rs/embassy/commit/89ace531704a15648239549a244b845839270930"
+source_note = "embassy-hal-internal atomic_ring_buffer: ReaderIterator::reset_buf() called pop_done(self.i) but never reset self.i, so Drop called it again and double-advanced the read pointer past the write pointer, 'making the ring buffer appear full of zero-initialized data' and sending endless 0x00 bytes on USART TX."
+predicted_tier = "tests"
+predicted_why = "pop_into's ensures on len (and an invariant len() <= CAP) fail on the first wrapped pop_into."
+
+[[bug]]
+id = "rb-006"
+target = "ringbuf"
+class = "other:zero_capacity"
+summary = "RingBuf<0> is accepted and free()/is_full() compute CAP - len - 1 (or similar), which underflows and panics in a debug/kontra build, or reports huge free space in release."
+source = "https://github.com/embassy-rs/embassy/commit/feaeb533fb5963e9d603ccb5143662b21daed2d8"
+source_note = "embassy-hal-common atomic_ring_buffer 'fix crashes when len=0': the writer computed `len - end - (start == 0) as usize`, which underflows for a zero-length buffer; the fix guards len != 0 and makes is_full() true when len == 0, with a new zero_len test."
+predicted_tier = "miss"
+predicted_why = "Property tests draw values, not const generics; unless the harness happens to instantiate RingBuf<0>, or the contract adds a const assert CAP > 0 (a contracts/build catch), no planned check exercises CAP == 0."
+
+[[bug]]
+id = "rb-007"
+target = "ringbuf"
+class = "other:zero_length_edge"
+summary = "push_slice(&[]) on a full buffer panics (or returns Err(Full)) because it computes a start slot one past the end of storage and asserts on it, although an empty slice always fits."
+source = "https://github.com/jamesmunns/bbqueue/issues/30"
+source_note = "In bbqueue a zero-sized grant can point to buffer_ptr + buffer_len; committing it panics on assert!(self.is_our_grant(..)). Repro: fill a 1000-byte queue, then grant(0) and commit(0)."
+predicted_tier = "tests"
+predicted_why = "push_slice's contract (requires data.len() <= free(), ensures ret.is_ok()) holds for an empty slice on a full buffer; boundary-value generation includes empty slices and full states."
+
+[[bug]]
+id = "rb-008"
+target = "ringbuf"
+class = "other:arith_overflow"
+summary = "push_slice checks capacity with `self.len() + data.len() > CAP`, which can overflow usize before the comparison; in the kontra profile (overflow checks on) that is a reachable panic in an isr_safe function."
+source = "https://github.com/rust-embedded/heapless/pull/713"
+source_note = "heapless VecInner::extend_from_slice used `len + other.len() > buf.len()`, which can overflow; the fix compares other.len() against buf.len() - len. The PR says the bug was found by OpenAI."
+predicted_tier = "effects"
+predicted_why = "no_panic (part of isr_safe) should flag an unchecked `+` whose operands are unbounded. A u8 slice that long can't actually exist, so tests and Miri won't hit it; Kani (deep) could prove it reachable for the abstract usize."
+
+[[bug]]
+id = "rb-009"
+target = "ringbuf"
+class = "alloc_in_isr"
+summary = "On the full path, push/push_slice build an error with a heap-allocated message (format!/String inside the error, or a boxed error) instead of returning the zero-sized Full, so a push from an ISR can allocate."
+source = "https://github.com/agerasev/ringbuf/issues/9"
+source_note = "ringbuf crate: the Write and Read impls called std::io::Error::new() on the would-block path, which allocates; the issue suggests ErrorKind::WouldBlock.into(), meant for errors where 'allocating onto the heap ... is too costly'."
+predicted_tier = "effects"
+predicted_why = "push/push_slice are declared no_alloc/isr_safe; the call graph reaches alloc::fmt / String allocation. If the crate is no_std without the alloc crate, build catches it first."
+
+[[bug]]
+id = "rb-010"
+target = "ringbuf"
+class = "other:stale_read"
+summary = "peek()/pop() on an empty buffer return Some(buf[head]), a slot never written or already consumed, instead of None; output-only tests pass when that stale byte happens to equal the expected one."
+source = "https://arxiv.org/abs/2612.06798"
+source_note = "NVIDIA, 'Correct but Unsafe: Memory- and Thread-Safety Violations in LLM-Generated CUDA Kernels': about 1 in 17 LLM kernels that pass tests read out of bounds, read uninitialized memory, or race, and nearly half of those still give correct outputs."
+predicted_tier = "tests"
+predicted_why = "peek/pop ensures (is_empty() implies ret == None) fails on the first call on a new buffer; sequence tests reach empty states often."
+
+[[bug]]
+id = "rb-011"
+target = "ringbuf"
+class = "unchecked_index"
+summary = "pop_into copies len() bytes into `out` without clamping to out.len(), so a destination shorter than the stored data indexes past the end of `out` and panics."
+source = "https://eprints.gla.ac.uk/381094/1/381094.pdf"
+source_note = "Qin, Singer, Wang, 'Evaluating and Enhancing Memory Safety in LLM-Generated Code on CHERI' (CSCWD 2026): its message_queue prompt (parse a static buffer of length-prefixed messages) targets 'Incorrect offset tracking; possible out of bounds access'; the 120 LLM programs showed prevalent out-of-bounds reads and missing systematic bounds checks."
+predicted_tier = "tests"
+predicted_why = "pop_into's runtime contract checks catch the panic (ensures ret <= out.len()); generation draws out.len() below len(). Effects no_panic catches it only if the correct version is provably panic-free and the bug adds a new indexing site."
+
+[[bug]]
+id = "rb-012"
+target = "ringbuf-spsc"
+class = "wrong_ordering"
+summary = "Consumer::peek (or pop) loads the producer's tail with Ordering::Relaxed instead of Acquire, so on a weak-memory target it can see the new tail before the byte the producer wrote to that slot."
+source = "https://github.com/rust-embedded/heapless/pull/703"
+source_note = "heapless 'Spsc::peek: Fix atomic ordering bug': data is committed with a Release store to tail, so peek must load tail with Acquire; peek used is_empty(), which loaded it Relaxed. Listed in the CHANGELOG as 'Fixed atomic ordering bug in Spsc::peek' (RUSTSEC-2026-0575)."
+predicted_tier = "tests"
+predicted_why = "The preemption explorer's ordering check (orderings used must be at least what the contract declares, spec 7.5a) flags it, provided the contract declares Acquire/Release on head/tail. A sequentially consistent interleaving search alone would not; Miri's data-race detector (deep) would, on a threaded host test."
+
+[[bug]]
+id = "rb-013"
+target = "ringbuf-spsc"
+class = "torn_update"
+summary = "Producer and Consumer share an AtomicUsize count updated with load() then store(load+1) / store(load-1) instead of fetch_add/fetch_sub, so an ISR that runs between the load and the store loses an update and len() drifts."
+source = "https://github.com/Blinkinlabs/ch554_sdcc/issues/24"
+source_note = "In the CH554 CDC example UartByteCount is changed both in the UART1 ISR and in main; if the interrupt lands between two lines of main's update the received byte is dropped. The reporter suggests replacing it with a thread-safe ring buffer."
+predicted_tier = "tests"
+predicted_why = "Each atomic access is a preemption point; the explorer puts an ISR push between the consumer's load and store, and then len() or FIFO content breaks the invariant or a pop ensures."
+
+[[bug]]
+id = "rb-014"
+target = "ringbuf-spsc"
+class = "other:non_atomic_index"
+summary = "head/tail are plain usize fields in an UnsafeCell shared by the task and the ISR (no atomics, no fences), so the compiler can reorder or cache them and the other side may see the index before the data."
+source = "https://github.com/rust-embedded/heapless/issues/5"
+source_note = "heapless's early ring_buffer Consumer/Producer were 'missing memory barriers / fences' and only worked on single-core systems; the fix was to make head and tail AtomicUsize."
+predicted_tier = "deep"
+predicted_why = "The preemption explorer instruments only atomics and #[shared] state, so plain fields give it no preemption points. The UnsafeCell sits inside the allow-listed unsafe module, so build won't flag it. Miri's data-race detector on a two-thread host test reports a race on the index."
+
+[[bug]]
+id = "rb-015"
+target = "ringbuf-spsc"
+class = "other:aliased_endpoints"
+summary = "split() takes &self (or is callable more than once) instead of consuming or &mut-borrowing the buffer, so the code can create a second Producer and two contexts push concurrently."
+source = "https://github.com/rust-embedded/heapless/issues/314"
+source_note = "heapless's split example used `unsafe { Q.split().0 }` in an interrupt handler and `Q.split().1` in main; the reporter argues this is UB because split's &mut borrow of Q lasts as long as each endpoint, so Q is mutably borrowed twice, and links a playground attempt to show the UB in Miri (the reporter says they are not 100% sure)."
+predicted_tier = "miss"
+predicted_why = "The explorer runs one task sequence and one ISR sequence, each with its own endpoint, so it never makes a second Producer; contracts on push/pop hold per call. Only an API-shape review would catch this, and none is planned."
