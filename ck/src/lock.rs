@@ -120,6 +120,10 @@ fn review(kind: &str, id: Option<&str>, span: Option<Span>, message: String) -> 
 #[must_use]
 pub fn guard(lock: Option<&Lock>, irs: &[CrateIr]) -> Vec<Diagnostic> {
     let Some(lock) = lock else {
+        let current = lock_from_ir(irs);
+        if current.clauses.is_empty() && current.pure.is_empty() {
+            return vec![];
+        }
         return vec![review(
             "no_baseline",
             None,
@@ -308,6 +312,17 @@ mod tests {
         let l = lock_from_ir(&[base()]);
         let now = ir(base().functions[0].clauses.clone(), &["t::g", "t::h"]);
         assert_eq!(kinds(Some(&l), &now), ["trust_added"]);
+    }
+
+    #[test]
+    fn missing_lock_without_contracts_is_clean() {
+        let empty = CrateIr {
+            crate_name: "t".into(),
+            functions: vec![],
+            types: vec![],
+        };
+        assert!(guard(None, &[empty]).is_empty());
+        assert!(guard(None, &[]).is_empty());
     }
 
     #[test]

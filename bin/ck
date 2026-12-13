@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Build ck if needed (incremental, ~0.2 s when nothing changed), then run it.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+[ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
+cargo build -q --manifest-path "$root/Cargo.toml" -p ck || exit 3
+exec "$root/target/debug/ck" "$@"
