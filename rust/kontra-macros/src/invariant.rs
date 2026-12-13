@@ -1,6 +1,6 @@
 //! `#[invariant]` on a struct: generates `__kontra_check_invariants` under feature `kontra`.
-use crate::contract::{allow_all, check, clause_suffixes};
-use kontra_spec::{LowerCtx, parse_invariant_body};
+use crate::contract::{allow_all, check};
+use kontra_spec::{LowerCtx, clause_suffixes, parse_invariant_body};
 use proc_macro2::{Ident, Span, TokenStream};
 use quote::quote;
 

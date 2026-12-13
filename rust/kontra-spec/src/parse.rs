@@ -673,6 +673,25 @@ pub fn parse_invariant_body(ts: TokenStream) -> Result<Vec<RawClause>, SpecError
     parse_segments(ts, true).map(|a| a.clauses)
 }
 
+#[must_use]
+/// Id suffix of each clause: `kind.n` or the `id = "..."` override. `n` counts per kind
+/// in source order. Shared by the macros and the extractor so their ids always agree.
+/// Assign `kind.n` (or the override) to each clause; `n` counts per kind in source order.
+pub fn clause_suffixes(clauses: &[RawClause]) -> Vec<String> {
+    let mut counts = std::collections::HashMap::new();
+    clauses
+        .iter()
+        .map(|c| {
+            let n = counts.entry(c.kind).or_insert(0usize);
+            let s =
+                c.id.clone()
+                    .unwrap_or_else(|| format!("{}.{n}", c.kind.as_str()));
+            *n += 1;
+            s
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

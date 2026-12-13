@@ -1,6 +1,8 @@
 //! `#[contract]`: lowers clauses to runtime checks behind the using crate's `kontra` feature.
 use kontra_core::ir::ClauseKind;
-use kontra_spec::{ContractArgs, LowerCtx, RawClause, collect_olds, lower, parse_contract_args};
+use kontra_spec::{
+    ContractArgs, LowerCtx, RawClause, clause_suffixes, collect_olds, lower, parse_contract_args,
+};
 use proc_macro2::{Ident, Span, TokenStream};
 use quote::{format_ident, quote, quote_spanned};
 
@@ -16,22 +18,6 @@ pub(crate) fn fn_path(self_ty: Option<&str>, name: &str) -> TokenStream {
         None => format!("::{name}"),
     };
     quote!(::core::concat!(::core::module_path!(), #suffix))
-}
-
-/// Assign `kind.n` (or the override) to each clause; `n` counts per kind in source order.
-pub(crate) fn clause_suffixes(clauses: &[RawClause]) -> Vec<String> {
-    let mut counts = std::collections::HashMap::new();
-    clauses
-        .iter()
-        .map(|c| {
-            let n = counts.entry(c.kind).or_insert(0usize);
-            let s =
-                c.id.clone()
-                    .unwrap_or_else(|| format!("{}.{n}", c.kind.as_str()));
-            *n += 1;
-            s
-        })
-        .collect()
 }
 
 /// One check: `let ok = <expr>; if !ok { violation(...) }`.

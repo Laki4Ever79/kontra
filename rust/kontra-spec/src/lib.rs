@@ -4,6 +4,6 @@ mod parse;
 
 pub use lower::{LowerCtx, collect_olds, lower};
 pub use parse::{
-    ContractArgs, RawClause, SpecError, parse_clauses, parse_contract_args, parse_expr,
-    parse_invariant_body,
+    ContractArgs, RawClause, SpecError, clause_suffixes, parse_clauses, parse_contract_args,
+    parse_expr, parse_invariant_body,
 };

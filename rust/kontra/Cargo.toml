@@ -15,6 +15,7 @@ kontra-macros = { path = "../kontra-macros" }
 kontra-rt = { path = "../kontra-rt", optional = true }
 
 [dev-dependencies]
+kontra-extract = { path = "../kontra-extract" }
 trybuild = "1"
 
 [lints]
