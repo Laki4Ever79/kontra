@@ -41,9 +41,23 @@ fn has_attr(attrs: &[syn::Attribute], name: &str) -> bool {
 }
 
 fn is_cfg_test(attrs: &[syn::Attribute]) -> bool {
-    attrs
-        .iter()
-        .any(|a| a.path().is_ident("cfg") && a.meta.to_token_stream().to_string().contains("test"))
+    attrs.iter().any(|a| {
+        a.path().is_ident("cfg")
+            && a.parse_args::<syn::Meta>()
+                .is_ok_and(|m| requires_test(&m))
+    })
+}
+
+fn requires_test(meta: &syn::Meta) -> bool {
+    match meta {
+        syn::Meta::Path(p) => p.is_ident("test"),
+        syn::Meta::List(l) if l.path.is_ident("all") => l
+            .parse_args_with(
+                syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated,
+            )
+            .is_ok_and(|args| args.iter().any(requires_test)),
+        _ => false,
+    }
 }
 
 fn last_ident(ty: &syn::Type) -> Option<String> {
@@ -223,5 +237,25 @@ impl Walker<'_> {
             callees,
             is_pure: has_attr(attrs, "pure"),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_cfg_test;
+
+    fn attrs(src: &str) -> Vec<syn::Attribute> {
+        let item: syn::ItemFn = syn::parse_str(&format!("{src} fn f() {{}}")).unwrap();
+        item.attrs
+    }
+
+    #[test]
+    fn only_cfgs_that_require_test_are_test_only() {
+        assert!(is_cfg_test(&attrs("#[cfg(test)]")));
+        assert!(is_cfg_test(&attrs("#[cfg(all(test, feature = \"x\"))]")));
+        assert!(!is_cfg_test(&attrs("#[cfg(not(test))]")));
+        assert!(!is_cfg_test(&attrs("#[cfg(any(test, feature = \"x\"))]")));
+        assert!(!is_cfg_test(&attrs("#[cfg(feature = \"testing\")]")));
+        assert!(!is_cfg_test(&attrs("#[cfg(not(feature = \"attest\"))]")));
     }
 }
