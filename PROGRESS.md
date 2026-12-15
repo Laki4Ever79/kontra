@@ -35,6 +35,10 @@ M1 done. Next: decide on the content-contract gap below, then write the plan for
   `push` ensuring `get(len()-1) == Some(b)` (needs human approval: new trust), or ghost state (later).
 
 ## Open findings
+- Final review (2026-12-15): 7 Important findings (silent false negatives) fixed with tests; 7 minors deferred
+  (see ledger). `kontra.lock` now also records invariant check points, so the user signs off once more.
+- The Bash guard is still a text match. It now catches the sign-off command in its variants and scripts that
+  name a protected path, but a determined script can get around it; human review of the lock is the real gate.
 - Purity of functions called in contracts is trusted via `#[pure]` until M3; each `#[pure]` is recorded in
   `kontra.lock` as trust.
 - FIFO order of `ringbuf` is not expressible without ghost state (`#[ghost]` is later).

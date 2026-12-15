@@ -23,8 +23,13 @@ case "$tool" in
     ;;
   Bash)
     cmd="$(printf '%s' "$input" | jq -r '.tool_input.command // ""')"
-    if printf '%s' "$cmd" | grep -qE '(^|[[:space:]/])ck[[:space:]]+approve'; then
+    if printf '%s' "$cmd" | grep -qE '(^|[^[:alnum:]_-])ck([^[:alnum:]_-]|$)' &&
+       printf '%s' "$cmd" | grep -qE '(^|[^[:alnum:]_-])approve([^[:alnum:]_-]|$)'; then
       deny "ck approve is for a human: ask the user to run it (they can type: ! bin/ck approve)"
+    fi
+    if printf '%s' "$cmd" | grep -qE "$protected" &&
+       printf '%s' "$cmd" | grep -qE '(^|[[:space:];&|/])(python[0-9.]*|perl|ruby|node|awk|dd)([[:space:]]|$)'; then
+      deny "a script touching a human-approved path (kontra.lock, bugs/list/, control/); ask the user"
     fi
     if printf '%s' "$cmd" | grep -qE ">>?[[:space:]]*([^[:space:]]*/)?$names"; then
       deny "writing to a human-approved path (kontra.lock, bugs/list/, control/); ask the user"
