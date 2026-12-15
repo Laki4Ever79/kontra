@@ -90,6 +90,13 @@ pub fn discover(path: &Path) -> Result<Workspace, ToolError> {
         })
         .collect();
     targets.sort_by(|a, b| a.name.cmp(&b.name));
+    let members: Vec<PathBuf> = targets.iter().map(|t| t.dir.clone()).collect();
+    if let Some(d) = unlisted_targets(&targets_dir, &members).first() {
+        return Err(tool(format!(
+            "{} has a Cargo.toml but is not a workspace member, so ck would never check it: add it to `members`",
+            d.display()
+        )));
+    }
     let config = match std::fs::read_to_string(root.join("kontra.toml")) {
         Ok(text) => toml::from_str(&text).map_err(|e| tool(format!("kontra.toml: {e}")))?,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Config::default(),
@@ -100,6 +107,22 @@ pub fn discover(path: &Path) -> Result<Workspace, ToolError> {
         targets,
         config,
     })
+}
+
+/// Directories `targets/*` with a `Cargo.toml` that are not in `members`.
+fn unlisted_targets(targets_dir: &Path, members: &[PathBuf]) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(targets_dir) else {
+        return vec![];
+    };
+    let mut out: Vec<PathBuf> = entries
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.join("Cargo.toml").is_file())
+        .filter_map(|p| p.canonicalize().ok())
+        .filter(|p| !members.contains(p))
+        .collect();
+    out.sort();
+    out
 }
 
 #[cfg(test)]
@@ -115,6 +138,21 @@ mod tests {
         assert_eq!(ws.targets[0].name, "fx-a");
         assert!(ws.targets[0].dir.ends_with("targets/a"));
         assert_eq!(ws.config.unsafe_allow, ["targets/a/src/raw.rs"]);
+    }
+
+    #[test]
+    fn target_dirs_outside_the_workspace_are_found() {
+        let d = std::env::temp_dir().join(format!("ck-unlisted-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        for t in ["a", "b"] {
+            std::fs::create_dir_all(d.join(t)).unwrap();
+            std::fs::write(d.join(t).join("Cargo.toml"), "").unwrap();
+        }
+        std::fs::create_dir_all(d.join("notes")).unwrap();
+        let a = d.join("a").canonicalize().unwrap();
+        let unlisted = unlisted_targets(&d, &[a]);
+        assert_eq!(unlisted, [d.join("b").canonicalize().unwrap()]);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
