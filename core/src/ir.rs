@@ -75,6 +75,10 @@ pub struct CrateIr {
     pub crate_name: String,
     pub functions: Vec<FnIr>,
     pub types: Vec<TypeIr>,
+    /// Methods of `#[checked]` impls whose type invariants are checked, with the mode
+    /// (`entry`, `entry_exit`, `ret`). Losing one weakens the contract.
+    #[serde(default)]
+    pub inv_checks: std::collections::BTreeMap<String, String>,
 }
 
 /// A pure, side-effect-free contract expression.

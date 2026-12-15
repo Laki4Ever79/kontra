@@ -37,12 +37,29 @@ pub fn extract_crate(manifest_dir: &Path, workspace_root: &Path) -> Result<Crate
         crate_name: crate_name.clone(),
         functions: vec![],
         types: vec![],
+        inv_checks: std::collections::BTreeMap::new(),
     };
     let mut cx = modules::Walker {
         workspace_root,
         ir: &mut ir,
+        unchecked_impls: vec![],
     };
     cx.walk_file(&manifest_dir.join(lib_path), &crate_name, true)?;
+    let unchecked = std::mem::take(&mut cx.unchecked_impls);
+    for (ty, file) in unchecked {
+        if ir
+            .types
+            .iter()
+            .any(|t| t.path.rsplit("::").next() == Some(ty.as_str()))
+        {
+            return Err(ExtractError {
+                file,
+                message: format!(
+                    "impl {ty}: {ty} has invariants, so its impl blocks need #[checked]"
+                ),
+            });
+        }
+    }
     callees::resolve(&mut ir);
     Ok(ir)
 }

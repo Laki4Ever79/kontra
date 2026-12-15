@@ -232,6 +232,7 @@ mod tests {
     }
     fn irs() -> Vec<CrateIr> {
         vec![CrateIr {
+            inv_checks: Default::default(),
             crate_name: "rb".into(),
             functions: vec![
                 f(

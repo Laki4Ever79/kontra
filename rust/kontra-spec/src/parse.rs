@@ -610,10 +610,22 @@ fn parse_segments(ts: TokenStream, invariant: bool) -> Result<ContractArgs, Spec
                 None
             }
             "__self_ty" if !invariant => {
+                if args.self_ty.is_some() {
+                    return Err(SpecError::new(
+                        first_span,
+                        "`__self_ty` is set by #[checked] only",
+                    ));
+                }
                 args.self_ty = Some(ident_value(rest, first_span)?);
                 None
             }
             "__inv" if !invariant => {
+                if args.inv.is_some() {
+                    return Err(SpecError::new(
+                        first_span,
+                        "`__inv` is set by #[checked] only",
+                    ));
+                }
                 args.inv = Some(ident_value(rest, first_span)?);
                 None
             }
@@ -654,7 +666,14 @@ fn parse_segments(ts: TokenStream, invariant: bool) -> Result<ContractArgs, Spec
 /// # Errors
 /// A `SpecError` pointing at the offending token.
 pub fn parse_contract_args(ts: TokenStream) -> Result<ContractArgs, SpecError> {
-    parse_segments(ts, false)
+    let args = parse_segments(ts, false)?;
+    if args.inv.is_some() && args.self_ty.is_none() {
+        return Err(SpecError::new(
+            Span::call_site(),
+            "`__inv` is set by #[checked] only",
+        ));
+    }
+    Ok(args)
 }
 
 /// Parse `requires = e, ensures = e, id = "x", source = "y", ...`.
@@ -893,5 +912,27 @@ mod tests {
             "id with no preceding clause"
         );
         assert!(parse_clauses(quote!(wibble = x)).is_err(), "unknown key");
+    }
+
+    #[test]
+    fn hidden_args_cannot_be_overridden() {
+        assert!(
+            parse_contract_args(quote!(
+                __self_ty = T,
+                __inv = entry,
+                __inv = none,
+                ensures = true
+            ))
+            .is_err(),
+            "second __inv"
+        );
+        assert!(
+            parse_contract_args(quote!(__self_ty = T, __inv = entry, __self_ty = U)).is_err(),
+            "second __self_ty"
+        );
+        assert!(
+            parse_contract_args(quote!(__inv = none, ensures = true)).is_err(),
+            "__inv without __self_ty"
+        );
     }
 }

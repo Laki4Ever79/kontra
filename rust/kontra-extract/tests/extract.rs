@@ -143,3 +143,19 @@ fn contract_in_impl_without_checked_is_an_error() {
     assert!(err.message.contains("#[checked]"), "{}", err.message);
     assert!(err.message.contains("P::make"), "{}", err.message);
 }
+
+#[test]
+fn invariant_check_points_are_recorded() {
+    let ir = ir();
+    let get = |p: &str| ir.inv_checks.get(p).map(String::as_str);
+    assert_eq!(get("fixture::inner::Counter::at"), Some("ret"));
+    assert_eq!(get("fixture::inner::Counter::get"), Some("entry"));
+    assert_eq!(get("fixture::inner::Counter::inc"), Some("entry_exit"));
+}
+
+#[test]
+fn unchecked_impl_of_invariant_type_is_an_error() {
+    let err = extract_crate(&root().join("unchecked_inv"), &root()).unwrap_err();
+    assert!(err.message.contains("Q"), "{}", err.message);
+    assert!(err.message.contains("#[checked]"), "{}", err.message);
+}

@@ -1,39 +1,8 @@
-//! `#[checked]` on an impl block: tells each method's `#[contract]` its type and invariant mode.
+//! `#[checked]` on an impl block: tells each method's `#[contract]` its type and invariant mode
+//! (`kontra_spec::inv_mode`).
 use proc_macro2::{Span, TokenStream};
 use quote::quote;
-use syn::{FnArg, ImplItem, ImplItemFn, ReturnType, Type, Visibility};
-
-fn returns_self(f: &ImplItemFn, ty_name: &str) -> bool {
-    match &f.sig.output {
-        ReturnType::Type(_, ty) => match &**ty {
-            Type::Path(p) => p
-                .path
-                .segments
-                .last()
-                .is_some_and(|s| s.ident == "Self" || s.ident == ty_name),
-            _ => false,
-        },
-        ReturnType::Default => false,
-    }
-}
-
-/// `entry` for `&self` / `self`, `entry_exit` for `&mut self`, `ret` for constructors, `none` otherwise.
-fn mode(f: &ImplItemFn, is_pub: bool, ty_name: &str) -> &'static str {
-    if !is_pub {
-        return "none";
-    }
-    match f.sig.inputs.first() {
-        Some(FnArg::Receiver(r)) => {
-            if r.reference.is_some() && r.mutability.is_some() {
-                "entry_exit"
-            } else {
-                "entry"
-            }
-        }
-        _ if returns_self(f, ty_name) => "ret",
-        _ => "none",
-    }
-}
+use syn::{ImplItem, Type};
 
 fn is_contract_attr(a: &syn::Attribute) -> bool {
     a.path()
@@ -70,8 +39,7 @@ pub fn expand(_attr: TokenStream, item: TokenStream) -> TokenStream {
     let ty_ident = syn::Ident::new(&ty_name, Span::call_site());
     for it in &mut imp.items {
         let ImplItem::Fn(f) = it else { continue };
-        let is_pub = trait_impl || matches!(f.vis, Visibility::Public(_));
-        let m = mode(f, is_pub, &ty_name);
+        let m = kontra_spec::inv_mode(f, trait_impl, &ty_name);
         let m_ident = syn::Ident::new(m, Span::call_site());
         let hidden = quote!(__self_ty = #ty_ident, __inv = #m_ident);
         if let Some(a) = f.attrs.iter_mut().find(|a| is_contract_attr(a)) {

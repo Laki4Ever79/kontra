@@ -32,6 +32,8 @@ pub(crate) fn read_manifest(dir: &Path) -> Result<(String, PathBuf), ExtractErro
 pub(crate) struct Walker<'a> {
     pub workspace_root: &'a Path,
     pub ir: &'a mut CrateIr,
+    /// Inherent or trait impls without `#[checked]`: (type name, file).
+    pub unchecked_impls: Vec<(String, std::path::PathBuf)>,
 }
 
 fn has_attr(attrs: &[syn::Attribute], name: &str) -> bool {
@@ -42,9 +44,7 @@ fn has_attr(attrs: &[syn::Attribute], name: &str) -> bool {
 
 fn is_cfg_test(attrs: &[syn::Attribute]) -> bool {
     attrs.iter().any(|a| {
-        a.path().is_ident("cfg")
-            && a.parse_args::<syn::Meta>()
-                .is_ok_and(|m| requires_test(&m))
+        a.path().is_ident("cfg") && a.parse_args::<syn::Meta>().is_ok_and(|m| requires_test(&m))
     })
 }
 
@@ -178,9 +178,18 @@ impl Walker<'_> {
                         continue;
                     };
                     let checked = has_attr(&imp.attrs, "checked");
+                    if !checked {
+                        self.unchecked_impls.push((ty.clone(), file.into()));
+                    }
                     for it in &imp.items {
                         if let syn::ImplItem::Fn(f) = it {
                             let path = format!("{module}::{ty}::{}", f.sig.ident);
+                            if checked {
+                                let m = kontra_spec::inv_mode(f, imp.trait_.is_some(), &ty);
+                                if m != "none" {
+                                    self.ir.inv_checks.insert(path.clone(), m.into());
+                                }
+                            }
                             if !checked && has_attr(&f.attrs, "contract") {
                                 return Err(ExtractError {
                                     file: file.into(),

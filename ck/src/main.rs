@@ -83,6 +83,14 @@ fn approve(ws: &Workspace) -> Result<i32, ToolError> {
             }
         }
     }
+    if let Some(o) = old.as_ref().and_then(|o| o.inv_checks.as_ref()) {
+        let now = new.inv_checks.clone().unwrap_or_default();
+        for (f, m) in o {
+            if now.get(f) != Some(m) {
+                println!("~ invariant check {f}");
+            }
+        }
+    }
     lock::write_lock(&path, &new).map_err(|e| ToolError {
         tier: None,
         message: e.to_string(),

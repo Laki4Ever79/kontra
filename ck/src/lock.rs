@@ -21,6 +21,9 @@ pub struct Lock {
     pub pure: BTreeSet<String>,
     /// Trust annotations (filled from M3).
     pub trust: BTreeSet<String>,
+    /// Approved invariant check points (method -> mode). `None` in locks written before they existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inv_checks: Option<BTreeMap<String, String>>,
 }
 
 #[derive(Debug)]
@@ -66,6 +69,11 @@ pub fn lock_from_ir(irs: &[CrateIr]) -> Lock {
             })
             .collect(),
         trust: BTreeSet::new(),
+        inv_checks: Some(
+            irs.iter()
+                .flat_map(|ir| ir.inv_checks.iter().map(|(k, v)| (k.clone(), v.clone())))
+                .collect(),
+        ),
     }
 }
 
@@ -200,6 +208,37 @@ pub fn guard(lock: Option<&Lock>, irs: &[CrateIr]) -> Vec<Diagnostic> {
             ));
         }
     }
+    let checks_now: BTreeMap<&str, &str> = irs
+        .iter()
+        .flat_map(|ir| ir.inv_checks.iter().map(|(k, v)| (k.as_str(), v.as_str())))
+        .collect();
+    match &lock.inv_checks {
+        None if !checks_now.is_empty() => out.push(review(
+            "no_baseline",
+            None,
+            None,
+            "kontra.lock has no approved invariant check points yet".into(),
+        )),
+        None => {}
+        Some(locked) => {
+            for (f, mode) in locked {
+                let (kind, message) = match checks_now.get(f.as_str()) {
+                    None => (
+                        "invariant_check_removed",
+                        format!("{f}: invariants no longer checked ({mode})"),
+                    ),
+                    Some(m) if *m != mode => (
+                        "invariant_check_changed",
+                        format!("{f}: invariant check {mode} -> {m}"),
+                    ),
+                    Some(_) => continue,
+                };
+                let mut d = review(kind, None, None, message);
+                d.function = Some(f.clone());
+                out.push(d);
+            }
+        }
+    }
     for ir in irs {
         for f in ir
             .functions
@@ -263,6 +302,7 @@ mod tests {
             });
         }
         CrateIr {
+            inv_checks: Default::default(),
             crate_name: "t".into(),
             functions,
             types: vec![],
@@ -352,6 +392,34 @@ mod tests {
         assert_eq!(kinds(Some(&l), &now), ["contract_changed"]);
     }
 
+    fn with_checks(mut c: CrateIr, checks: &[(&str, &str)]) -> CrateIr {
+        c.inv_checks = checks
+            .iter()
+            .map(|(a, b)| ((*a).to_string(), (*b).to_string()))
+            .collect();
+        c
+    }
+
+    #[test]
+    fn lost_or_changed_invariant_check_needs_review() {
+        let was = with_checks(base(), &[("t::S::a", "entry_exit"), ("t::S::b", "entry")]);
+        let l = lock_from_ir(std::slice::from_ref(&was));
+        assert!(kinds(Some(&l), &was).is_empty());
+        let now = with_checks(base(), &[("t::S::a", "entry"), ("t::S::c", "entry")]);
+        assert_eq!(
+            kinds(Some(&l), &now),
+            ["invariant_check_changed", "invariant_check_removed"]
+        );
+    }
+
+    #[test]
+    fn lock_without_check_baseline_needs_review() {
+        let mut l = lock_from_ir(&[base()]);
+        l.inv_checks = None;
+        let now = with_checks(base(), &[("t::S::a", "entry")]);
+        assert_eq!(kinds(Some(&l), &now), ["no_baseline"]);
+    }
+
     #[test]
     fn added_requires_needs_review() {
         let l = lock_from_ir(&[base()]);
@@ -382,6 +450,7 @@ mod tests {
     #[test]
     fn missing_lock_without_contracts_is_clean() {
         let empty = CrateIr {
+            inv_checks: Default::default(),
             crate_name: "t".into(),
             functions: vec![],
             types: vec![],
