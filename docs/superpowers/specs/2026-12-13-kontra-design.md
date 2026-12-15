@@ -6,8 +6,8 @@ model state (§7.10), driver-class scope (§7.11), milestone order — pending u
 
 ## 0. North star (user, 2026-12-13)
 
-Optimize coding for low-level development by AI. Kontra must be useful for real development work such as
-graphics drivers and embedded devices, and it must work **provably**: every claim is backed by measurement
+Optimize coding for low-level development by AI. Kontra must be useful for real low-level development work
+(device drivers, embedded firmware and similar), and it must work **provably**: every claim is backed by measurement
 (the seeded-bug suite with blind controls) or by proof (bounded model checking), and misses are reported as
 prominently as catches. When a check misses a bug, the fix is a general mechanism for the bug class, never a
 clause aimed at the known bug.
@@ -57,7 +57,7 @@ precise machine-readable verdict, fix, repeat. Later users: Bringup's firmware a
   only after the free seeded-bug suite shows value (user's spending rule).
 - Running on real hardware other than ESP32-C3 (RISC-V) in the hardware tiers. (Revision 2: driver-class
   *code* — registers, DMA, command rings, memory ordering — is in scope on the host via simulated devices,
-  §7.11; real GPUs and PCIe hardware are not.)
+  §7.11; real hardware beyond the ESP32-C3 is not.)
 
 ## 4. Anti-goals (failure even if it "works")
 
@@ -326,7 +326,7 @@ gap. The general mechanism is an abstract **model** that exists only for checkin
 
 ### 7.11 Driver-class scope (Revision 2)
 
-To serve graphics drivers and similar work, Kontra must handle these on the host, with simulated devices:
+To serve driver-class low-level work in general, Kontra must handle these on the host, with simulated devices:
 
 - **Registers (MMIO):** typed register semantics (read-only, write-1-to-clear, reserved bits, read side
   effects), access width, and contracts on register sequences (e.g. "enable only after reset completes").
@@ -341,7 +341,7 @@ To serve graphics drivers and similar work, Kontra must handle these on the host
 Driver-class target (after M2): a simulated device with registers, a descriptor ring, DMA buffers and
 interrupts, plus a driver for it, modelled on public, documented designs (e.g. virtio-style queues), with
 its own sourced seeded-bug list written before its contracts (honesty protocol). This is how "useful for
-graphics drivers" is measured rather than asserted. A real GPU driver is out of scope for the prototype.
+low-level development" is measured rather than asserted.
 
 ## 8. Milestones
 
