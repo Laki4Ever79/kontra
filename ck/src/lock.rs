@@ -115,6 +115,19 @@ fn review(kind: &str, id: Option<&str>, span: Option<Span>, message: String) -> 
     }
 }
 
+/// Contract ids that occur more than once. The lock is keyed by id, so a duplicate would hide a clause.
+#[must_use]
+pub fn duplicate_ids(irs: &[CrateIr]) -> Vec<String> {
+    let mut seen = BTreeSet::new();
+    let mut dup = BTreeSet::new();
+    for c in all_clauses(irs) {
+        if !seen.insert(c.id.as_str()) {
+            dup.insert(c.id.clone());
+        }
+    }
+    dup.into_iter().collect()
+}
+
 /// Compare the current contracts with the approved baseline. Weakening (removed/changed
 /// clause, added precondition, added trust) needs review; added ensures/invariants do not.
 #[must_use]
@@ -131,7 +144,22 @@ pub fn guard(lock: Option<&Lock>, irs: &[CrateIr]) -> Vec<Diagnostic> {
             "no kontra.lock: no approved contract baseline yet".into(),
         )];
     };
-    let mut out = Vec::new();
+    let mut out: Vec<Diagnostic> = duplicate_ids(irs)
+        .into_iter()
+        .map(|id| {
+            let mut d = review(
+                "duplicate_contract_id",
+                Some(&id),
+                all_clauses(irs)
+                    .find(|c| c.id == id)
+                    .map(|c| c.span.clone()),
+                format!("two clauses share the id {id}; give each a unique `id = \"...\"`"),
+            );
+            d.status = Status::Fail;
+            d.hint = "contract ids must be unique".into();
+            d
+        })
+        .collect();
     let now: BTreeMap<&str, &kontra_core::ir::Clause> =
         all_clauses(irs).map(|c| (c.id.as_str(), c)).collect();
     for (id, locked) in &lock.clauses {
@@ -144,12 +172,19 @@ pub fn guard(lock: Option<&Lock>, irs: &[CrateIr]) -> Vec<Diagnostic> {
             )),
             Some(c) => {
                 let expr = c.expr.to_string();
-                if expr != locked.expr {
+                if expr != locked.expr || c.kind != locked.kind {
                     out.push(review(
                         "contract_changed",
                         Some(id),
                         Some(c.span.clone()),
-                        format!("{:?} -> {:?}", locked.expr, expr),
+                        if c.kind == locked.kind {
+                            format!("{:?} -> {:?}", locked.expr, expr)
+                        } else {
+                            format!(
+                                "{:?} {:?} -> {:?} {:?}",
+                                locked.kind, locked.expr, c.kind, expr
+                            )
+                        },
                     ));
                 }
             }
@@ -285,6 +320,36 @@ mod tests {
         assert_eq!(ds[0].message, "\"b\" -> \"c\"");
         assert_eq!(ds[0].contract_id.as_deref(), Some("t::f#ensures.0"));
         assert_eq!(ds[0].function.as_deref(), Some("t::f"));
+    }
+
+    #[test]
+    fn duplicate_ids_fail() {
+        let mut now = base();
+        now.functions[0]
+            .clauses
+            .push(clause("t::f#ensures.0", ClauseKind::Ensures, "c"));
+        let l = lock_from_ir(&[base()]);
+        let ds = guard(Some(&l), &[now.clone()]);
+        let d = ds
+            .iter()
+            .find(|d| d.kind == "duplicate_contract_id")
+            .expect("duplicate reported");
+        assert_eq!(d.status, Status::Fail);
+        assert_eq!(d.contract_id.as_deref(), Some("t::f#ensures.0"));
+        assert_eq!(duplicate_ids(&[now]), ["t::f#ensures.0"]);
+    }
+
+    #[test]
+    fn kind_change_needs_review() {
+        let l = lock_from_ir(&[base()]);
+        let now = ir(
+            vec![
+                clause("t::f#requires.0", ClauseKind::Requires, "a"),
+                clause("t::f#ensures.0", ClauseKind::Requires, "b"),
+            ],
+            &["t::g"],
+        );
+        assert_eq!(kinds(Some(&l), &now), ["contract_changed"]);
     }
 
     #[test]

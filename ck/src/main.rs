@@ -50,6 +50,12 @@ fn approve(ws: &Workspace) -> Result<i32, ToolError> {
             message: format!("cannot approve: {}", e.message),
         });
     }
+    if let Some(id) = lock::duplicate_ids(&irs).first() {
+        return Err(ToolError {
+            tier: None,
+            message: format!("cannot approve: duplicate contract id {id}"),
+        });
+    }
     let path = ws.lock_path();
     let old = lock::read_lock(&path).map_err(|e| ToolError {
         tier: None,
@@ -69,7 +75,10 @@ fn approve(ws: &Workspace) -> Result<i32, ToolError> {
     }
     if let Some(o) = &old {
         for (id, c) in &new.clauses {
-            if o.clauses.get(id).is_some_and(|oc| oc.expr != c.expr) {
+            if o.clauses
+                .get(id)
+                .is_some_and(|oc| oc.expr != c.expr || oc.kind != c.kind)
+            {
                 println!("~ {id}");
             }
         }
