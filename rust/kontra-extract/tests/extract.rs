@@ -136,3 +136,10 @@ fn path_attribute_is_error() {
     let err = extract_crate(&root().join("badpath"), &root()).unwrap_err();
     assert!(err.message.contains("#[path]"), "{}", err.message);
 }
+
+#[test]
+fn contract_in_impl_without_checked_is_an_error() {
+    let err = extract_crate(&root().join("unchecked_impl"), &root()).unwrap_err();
+    assert!(err.message.contains("#[checked]"), "{}", err.message);
+    assert!(err.message.contains("P::make"), "{}", err.message);
+}

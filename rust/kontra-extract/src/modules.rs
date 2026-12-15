@@ -177,9 +177,18 @@ impl Walker<'_> {
                     let Some(ty) = last_ident(&imp.self_ty) else {
                         continue;
                     };
+                    let checked = has_attr(&imp.attrs, "checked");
                     for it in &imp.items {
                         if let syn::ImplItem::Fn(f) = it {
                             let path = format!("{module}::{ty}::{}", f.sig.ident);
+                            if !checked && has_attr(&f.attrs, "contract") {
+                                return Err(ExtractError {
+                                    file: file.into(),
+                                    message: format!(
+                                        "{path}: #[contract] inside an impl needs #[checked] on the impl"
+                                    ),
+                                });
+                            }
                             let fir =
                                 self.function(file, &path, &f.attrs, &f.sig, Some(&f.block))?;
                             self.ir.functions.push(fir);
