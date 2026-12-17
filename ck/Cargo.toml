@@ -1,0 +1,21 @@
+[package]
+name = "ck"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "ck"
+path = "src/main.rs"
+
+[dependencies]
+kontra-core = { path = "../core" }
+kontra-extract = { path = "../rust/kontra-extract" }
+kontra-rt = { path = "../rust/kontra-rt" }
+serde.workspace = true
+serde_json.workspace = true
+toml = "0.9"
+clap = { version = "4", features = ["derive"] }
+
+[lints]
+workspace = true

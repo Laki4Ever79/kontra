@@ -1,0 +1,192 @@
+# Seeded bugs for the sht40 driver. Schema: bugs/SCHEMA.md.
+# Written before any sht40 contract exists. Never edited after its commit.
+
+[[bug]]
+id = "sht-001"
+target = "sht40"
+class = "missing_crc_check"
+summary = "measure() reads the 6-byte response and converts both words without checking either CRC byte, so a bit flip on the bus becomes a wrong temperature/humidity reading instead of Err(Crc)."
+source = "https://github.com/miek/sht3x-rs/commit/351193c68c9ae5583294568c507c193dea1db527"
+source_note = "sht3x-rs 'Add crc check': before this commit measure() converted buf[0..2] and buf[3..5] directly; the commit adds CRC-8 (init 0xFF, poly 0x31) checks of both words and returns Error::Crc on mismatch."
+predicted_tier = "tests"
+predicted_why = "The SHT40 simulator's bit-flip fault injection plus measure's contract (a bad CRC on either word gives Err) fails."
+
+[[bug]]
+id = "sht-002"
+target = "sht40"
+class = "missing_crc_check"
+summary = "serial_number() reads only the 4 data bytes (or reads 6 and ignores bytes 2 and 5) and builds the u32 without checking the per-word CRCs."
+source = "https://github.com/miek/sht3x-rs/commit/ba38a81b9954d078e803a43afc934384b18a53bc"
+source_note = "sht3x-rs 'Add Status type add check status CRC': status() used to read 2 bytes and return them unchecked; the commit reads 3 bytes and runs check_crc on the word."
+predicted_tier = "tests"
+predicted_why = "The simulator's bit-flip injection on the serial-number response plus serial_number's error contract catches it."
+
+[[bug]]
+id = "sht-003"
+target = "sht40"
+class = "missing_crc_check"
+summary = "The CRC helper walks the response in 3-byte chunks and silently skips an incomplete trailing chunk, so a mis-sized read buffer (e.g. 5 bytes) leaves the humidity word unchecked."
+source = "https://github.com/Sensirion/sensirion-i2c-rs/issues/10"
+source_note = "sensirion-i2c's crc8::validate only debug_assert!s that the buffer is a multiple of 3 and checks `chunk.len() == 3` per chunk, so 'if the buffer size is not a multiple of 3, then not all data will be validated'; the issue argues this is easy to get wrong unnoticed (later made a hard assert, PR #13/#15)."
+predicted_tier = "tests"
+predicted_why = "Fault injection that flips a bit in the humidity word only, plus measure's error contract."
+
+[[bug]]
+id = "sht-004"
+target = "sht40"
+class = "missing_crc_check"
+summary = "CRC validation sits behind a driver setting (validate_crc: bool) that new() leaves off, so by default measure() and serial_number() return unchecked data."
+source = "https://github.com/robjwells/sht4x-rjw/commit/3a0e1a3115add506ac4fda2a3db0b70c49bf6763"
+source_note = "sht4x-rjw 'Always validate CRC': serial_number and measurement used to call validate_crc only `if should_validate_crc` (a config field / *_with_settings parameter); the commit removes the flag and always validates."
+predicted_tier = "tests"
+predicted_why = "Generated tests build the driver through the public constructor, so they use the default; bit-flip injection then gets Ok where the contract demands Err."
+
+[[bug]]
+id = "sht-005"
+target = "sht40"
+class = "early_read"
+summary = "serial_number() writes command 0x89 and reads straight away with no delay, so the sensor is still busy and NACKs the read header."
+source = "https://github.com/sirhcel/sht4x/commit/fd21b82c89f00238afa1ff20c03ef15e3b2b41d0"
+source_note = "sht4x 'Fix delay for reading serial numbe': the SerialNumber command had no duration (None); 'reading it immediately results in a NACK', so the fix waits 1 ms."
+predicted_tier = "tests"
+predicted_why = "The simulator NACKs reads before the command finishes on the virtual clock; a timing contract between the serial-number command and the read also fires."
+
+[[bug]]
+id = "sht-006"
+target = "sht40"
+class = "early_read"
+summary = "measure(Precision::High) waits a fixed 1 ms between the measure command and the read instead of at least the 8.3 ms max t_MEAS,h, so the read is NACKed."
+source = "https://github.com/torvalds/linux/commit/0e4190d762ef2609111507e1b9553a166436f556"
+source_note = "Linux hwmon '(sht4x) Fix EREMOTEIO errors': the driver waited 1000 us after the high-repeatability measure command; per the datasheet it may need ~8.2 ms, and a logic analyzer showed a NAK on any read sent sooner. The fix raises the delay to 8200 us."
+predicted_tier = "tests"
+predicted_why = "The timing contract min_between(measure_cmd, read_result) = 8_300 us (spec 7.2), checked in virtual time, plus the simulator's NACK-if-early."
+
+[[bug]]
+id = "sht-007"
+target = "sht40"
+class = "early_read"
+summary = "soft_reset() sends 0x94 and returns at once without waiting t_SR (1 ms), so the next command lands while the sensor is still resetting."
+source = "https://github.com/miek/sht3x-rs/commit/bf09dd2fb673678c0f3c75b26169311ad59107ee"
+source_note = "sht3x-rs 'Ensure wait time between commands': command() only wrote the bytes; the commit adds a minimum COMMAND_WAIT_TIME_MS after every command (citing datasheet section 4) and moves the reset wait into the same path."
+predicted_tier = "tests"
+predicted_why = "The simulator models soft reset (spec 7.5) and NACKs during it; a timing contract from soft_reset to the next command also fires."
+
+[[bug]]
+id = "sht-008"
+target = "sht40"
+class = "early_read"
+summary = "The wait after each measure command uses the datasheet's typical duration (6.9 ms high, 3.7 ms medium, 1.3 ms low) instead of the max (8.3 / 4.5 / 1.6 ms), so reads fail on slow parts, at low temperature or at low voltage."
+source = "https://sensirion.com/media/documents/33FD6951/6A7C10A0/HT_DS_Datasheet_SHT4x_V7.3.pdf"
+source_note = "SHT4x datasheet v7.3, Table 5: measurement duration is typ 6.9 / max 8.3 ms (high), typ 3.7 / max 4.5 ms (medium), typ 1.3 / max 1.6 ms (low); max values are at -40 C and 1.08 V. Section 4.1: a read header sent while the sensor is busy gets a NACK."
+predicted_tier = "tests"
+predicted_why = "Timing contracts written with the max values (spec 7.2 uses 8_300 us) fail in virtual time. If the simulator modelled typical durations and the contract did not exist, this would be a miss."
+
+[[bug]]
+id = "sht-009"
+target = "sht40"
+class = "conversion_overflow"
+summary = "The temperature conversion is done in u32 fixed point as ((raw * 21875) >> 13) - 45000, which underflows for any reading below 0 C (raw < ~16852): it panics in the kontra profile and wraps to a huge value in release."
+source = "https://github.com/dbrgn/shtcx-rs/pull/9"
+source_note = "shtcx 'Fix underflow in conversion': convert_temperature computed `((((temp_raw as u32) * 21875) >> 13) - 45000) as i32`; the fix casts to i32 before subtracting and adds a test for raw 0x0000 -> -45000."
+predicted_tier = "tests"
+predicted_why = "Boundary-value generation (raw = 0) on the conversion, or the simulator reporting a sub-zero temperature; overflow checks turn it into a panic that the runtime check reports."
+
+[[bug]]
+id = "sht-010"
+target = "sht40"
+class = "conversion_overflow"
+summary = "The conversion multiplies the raw u16 word by a constant before widening (21875 * raw evaluated in u16), so it overflows for almost every reading."
+source = "https://github.com/hauju/scd4x-rs/issues/2"
+source_note = "scd4x-rs (Sensirion SCD4x, same conversion formula) panicked with 'attempt to multiply with overflow' at `((((21875 * temperature) >> 13) - 45000) as f32) / 1000.0`, where temperature was a u16 from from_be_bytes (seen in the source before fix commit 3675e278)."
+predicted_tier = "tests"
+predicted_why = "Any generated raw value above ~2 overflows; the first conversion test panics under overflow checks."
+
+[[bug]]
+id = "sht-011"
+target = "sht40"
+class = "conversion_overflow"
+summary = "Humidity is converted to milli-%RH in u32 as (raw * 125000) / 65535 - 6000, and raw * 125000 overflows u32 for raw above ~34359, so high humidity readings wrap to small or negative values."
+source = "https://github.com/torvalds/linux/commit/e6872defbb2eb1dc61b3ea168ca13e1362efbd86"
+source_note = "Linux hwmon '(sht3x) Fix overflow when writing alert limits': limit_write() encoded limits in 32-bit arithmetic, which overflows at the largest accepted values ((130000+45000)*24543 > U32_MAX), so a max limit programmed -45 C / 0 %RH; fixed with 64-bit math and clamping."
+predicted_tier = "tests"
+predicted_why = "Boundary-value raw = 0xFFFF in the conversion's property test, under overflow checks."
+
+[[bug]]
+id = "sht-012"
+target = "sht40"
+class = "other:swapped_fields"
+summary = "measure() computes temperature from the second (humidity) word and humidity from the first, swapping the two fields of Measurement."
+source = "https://github.com/sirhcel/sht4x/commit/f336822ff43dea78d4996b4248888df7dc98d6c7"
+source_note = "sht4x 'Fix formula fro datasheet' ('Garbage in - garbage out'): the earlier datasheet-formula lines computed temperature_celsius from raw.humidity and humidity_percent from raw.temperature; the commit replaces them with the correct mapping."
+predicted_tier = "tests"
+predicted_why = "The simulator returns known, different T and RH values; the measure contract (result matches the conversion of the simulated words) fails."
+
+[[bug]]
+id = "sht-013"
+target = "sht40"
+class = "other:missing_rh_crop"
+summary = "Relative humidity is returned straight from -6 + 125 * raw / 65535 without cropping to 0..=100 %RH, so the driver can report -6 %RH or 119 %RH."
+source = "https://sensirion.com/media/documents/33FD6951/6A7C10A0/HT_DS_Datasheet_SHT4x_V7.3.pdf"
+source_note = "SHT4x datasheet v7.3, section 4.6: formula (1) can report values outside 0..100 %RH, which are non-physical; 'cropping of the RH signal to the range of 0 %RH ... 100 %RH is advised' unless the uncropped values are wanted."
+predicted_tier = "miss"
+predicted_why = "The datasheet makes cropping advice, not a rule, so the contract may well not demand 0 <= rh <= 100; without that postcondition no check fails. It turns into a tests catch only if the contract author encodes the crop."
+
+[[bug]]
+id = "sht-014"
+target = "sht40"
+class = "other:wrong_i2c_address"
+summary = "The default address is written as decimal 44 (0x2C) instead of 0x44, so every transaction goes to a device that isn't there."
+source = "https://github.com/sirhcel/sht4x/commit/c4672da2eee1c5de0551790a126bb9c0eef81b91"
+source_note = "sht4x 'Fix sensor addresses': Address44/Address45 converted to the integers 44 and 45; the fix maps them to 0x44 and 0x45."
+predicted_tier = "tests"
+predicted_why = "The simulator only answers at 0x44 (0x45 variant), so every call gets a NACK and measure returns Err where the fault-free contract demands Ok."
+
+[[bug]]
+id = "sht-015"
+target = "sht40"
+class = "missing_error_propagation"
+summary = "On a CRC mismatch or a short read, measure()/serial_number() assert!/unwrap()/panic instead of returning Err, although they already return Result."
+source = "https://github.com/Sensirion/sensirion-i2c-rs/pull/17"
+source_note = "sensirion-i2c PR 'Remove panicking behavior': the author argues the no_std library should not panic on a wrong buffer size or a wrong CRC since the methods already return Result, and proposes extending the Error type (the crate later added an explicit crc8 error type, PR #18)."
+predicted_tier = "effects"
+predicted_why = "measure/serial_number are expected to be declared no_panic, and the call graph reaches panic/unwrap. If no_panic is not declared on them, the simulator's fault injection (tests) catches the panic instead."
+
+[[bug]]
+id = "sht-016"
+target = "sht40"
+class = "missing_error_propagation"
+summary = "When the I2C read or CRC check fails, measure() still returns Ok(Measurement) holding a sentinel or error-code value (e.g. raw 0 -> -45 C) instead of Err."
+source = "https://github.com/torvalds/linux/commit/8dcc66ad379ec0642fb281c45ccfd7d2d366e53f"
+source_note = "Linux hwmon '(sht3x) Fix error handling': errors from reading status, temperature and humidity came back as negative attribute values; the fix returns the error as the return value and passes the reading through an out-parameter."
+predicted_tier = "tests"
+predicted_why = "The simulator's NACK / stuck-bus / bit-flip injection plus measure's contract (I2C or CRC failure implies Err)."
+
+[[bug]]
+id = "sht-017"
+target = "sht40"
+class = "other:non_reentrant_state"
+summary = "The CRC-8 routine keeps its accumulator (or a scratch buffer) in a `static mut` instead of a local, so it is non-reentrant and needs unsafe to touch."
+source = "https://open.metu.edu.tr/bitstream/handle/11511/118338/Comparative%20Analysis%20Of%20The%20Commonly%20Used%20Code%20Generated%20By%20Large%20Language%20Models%20For%20MISRA%20C%20Compliance.pdf"
+source_note = "Oztop, 'Comparative Analysis of the Commonly Used Code Generated by LLMs for MISRA C Compliance' (METU/II-TR-2026): in the CRC16 task, accumulator variables (e.g. uint16_t crc) or loop counters were often declared at file scope (Rule 8.7); 'Models frequently defaulted to file-scope variables for index tracking ... it makes the code non-re-entrant.'"
+predicted_tier = "build"
+predicted_why = "Access to a static mut needs unsafe, and deny(unsafe_code) outside allow-listed modules rejects it; recent rustc also lints static_mut_refs."
+
+[[bug]]
+id = "sht-018"
+target = "sht40"
+class = "off_by_one"
+summary = "measure() takes the humidity word from bytes [2..4] (temperature CRC plus first humidity byte) instead of [3..5], while the CRC check still runs on the right bytes, so it passes and the humidity value is garbage."
+source = "https://eprints.gla.ac.uk/381094/1/381094.pdf"
+source_note = "Qin, Singer, Wang (CHERI, CSCWD 2026), Table I: prompts for parsing fixed-format binary records target 'misinterpreted payload boundaries', 'improper offset management' and 'incorrect offset tracking'; LLM programs often print corrupted fields without crashing."
+predicted_tier = "tests"
+predicted_why = "The simulator returns a known RH word; the contract that humidity equals the conversion of the simulated word fails."
+
+[[bug]]
+id = "sht-019"
+target = "sht40"
+class = "other:read_once_violated"
+summary = "On a CRC error, measure() retries by issuing another read without re-sending the measure command, but the sensor has already deleted the result, so the retry gets a NACK or stale data."
+source = "https://sensirion.com/media/documents/33FD6951/6A7C10A0/HT_DS_Datasheet_SHT4x_V7.3.pdf"
+source_note = "SHT4x datasheet v7.3, section 4.1: 'Measurement data can only be received once and will be deleted from the sensor's register after the first acknowledged I2C read header.'"
+predicted_tier = "miss"
+predicted_why = "The simulator features in spec 7.5 (CRC, durations, NACK-if-early, reset, serial, fault injection) don't include 'data readable once'; unless the model adds it, the retry gets the same valid data and passes."

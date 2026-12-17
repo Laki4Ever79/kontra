@@ -1,0 +1,39 @@
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 4 tests
+test passes ... ok
+test plain_failure ... FAILED
+test hidden_violation - should panic ... ok
+test violates_ensures ... FAILED
+
+failures:
+
+---- plain_failure stdout ----
+
+thread 'plain_failure' (630261) panicked at tests/t.rs:7:5:
+assertion `left == right` failed: math is broken
+  left: 2
+ right: 3
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- violates_ensures stdout ----
+
+thread 'violates_ensures' (630262) panicked at /outside/kontra-rt/src/lib.rs:69:5:
+kontra violation: lt::double#ensures.0: ret == x * 2
+
+
+failures:
+    plain_failure
+    violates_ensures
+
+test result: FAILED. 2 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

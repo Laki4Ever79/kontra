@@ -1,0 +1,18 @@
+[package]
+name = "kontra-macros"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[lib]
+proc-macro = true
+
+[dependencies]
+kontra-core = { path = "../../core" }
+kontra-spec = { path = "../kontra-spec" }
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "2", features = ["full", "visit-mut"] }
+
+[lints]
+workspace = true

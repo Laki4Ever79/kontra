@@ -1,0 +1,22 @@
+[package]
+name = "kontra"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[features]
+# Turns on generated runtime checks support (host, std).
+enabled = ["dep:kontra-rt"]
+# Only so this crate's own integration tests get checks: generated code tests `feature = "kontra"`.
+kontra = ["enabled"]
+
+[dependencies]
+kontra-macros = { path = "../kontra-macros" }
+kontra-rt = { path = "../kontra-rt", optional = true }
+
+[dev-dependencies]
+kontra-extract = { path = "../kontra-extract" }
+trybuild = "1"
+
+[lints]
+workspace = true

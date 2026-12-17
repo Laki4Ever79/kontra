@@ -1,0 +1,144 @@
+{
+  "version": 1,
+  "clauses": {
+    "ringbuf::RingBuf#invariant.0": {
+      "kind": "invariant",
+      "expr": "self.head < CAP"
+    },
+    "ringbuf::RingBuf#invariant.1": {
+      "kind": "invariant",
+      "expr": "self.len <= CAP"
+    },
+    "ringbuf::RingBuf::capacity#ensures.0": {
+      "kind": "ensures",
+      "expr": "ret == CAP"
+    },
+    "ringbuf::RingBuf::clear#ensures.0": {
+      "kind": "ensures",
+      "expr": "self.is_empty()"
+    },
+    "ringbuf::RingBuf::free#ensures.0": {
+      "kind": "ensures",
+      "expr": "ret == self.capacity() - self.len()"
+    },
+    "ringbuf::RingBuf::is_empty#ensures.0": {
+      "kind": "ensures",
+      "expr": "ret == (self.len() == 0)"
+    },
+    "ringbuf::RingBuf::is_full#ensures.0": {
+      "kind": "ensures",
+      "expr": "ret == (self.len() == self.capacity())"
+    },
+    "ringbuf::RingBuf::len#ensures.0": {
+      "kind": "ensures",
+      "expr": "ret <= self.capacity()"
+    },
+    "ringbuf::RingBuf::new#ensures.0": {
+      "kind": "ensures",
+      "expr": "ret.is_empty()"
+    },
+    "ringbuf::RingBuf::new#ensures.1": {
+      "kind": "ensures",
+      "expr": "ret.capacity() == CAP"
+    },
+    "ringbuf::RingBuf::new#requires.0": {
+      "kind": "requires",
+      "expr": "CAP > 0"
+    },
+    "ringbuf::RingBuf::peek#ensures.0": {
+      "kind": "ensures",
+      "expr": "ret.is_some() == !self.is_empty()"
+    },
+    "ringbuf::RingBuf::pop#ensures.0": {
+      "kind": "ensures",
+      "expr": "ret.is_some() == !old(self.is_empty())"
+    },
+    "ringbuf::RingBuf::pop#ensures.1": {
+      "kind": "ensures",
+      "expr": "ret == old(self.peek())"
+    },
+    "ringbuf::RingBuf::pop#ensures.2": {
+      "kind": "ensures",
+      "expr": "ret.is_some() -> self.len() == old(self.len()) - 1"
+    },
+    "ringbuf::RingBuf::pop#ensures.3": {
+      "kind": "ensures",
+      "expr": "ret.is_none() -> self.len() == old(self.len())"
+    },
+    "ringbuf::RingBuf::pop_into#ensures.0": {
+      "kind": "ensures",
+      "expr": "ret == out.len().min(old(self.len()))"
+    },
+    "ringbuf::RingBuf::pop_into#ensures.1": {
+      "kind": "ensures",
+      "expr": "self.len() == old(self.len()) - ret"
+    },
+    "ringbuf::RingBuf::pop_into#ensures.2": {
+      "kind": "ensures",
+      "expr": "ret > 0 -> Some(out[0]) == old(self.peek())"
+    },
+    "ringbuf::RingBuf::push#ensures.0": {
+      "kind": "ensures",
+      "expr": "ret.is_err() == old(self.is_full())"
+    },
+    "ringbuf::RingBuf::push#ensures.1": {
+      "kind": "ensures",
+      "expr": "ret.is_ok() -> self.len() == old(self.len()) + 1"
+    },
+    "ringbuf::RingBuf::push#ensures.2": {
+      "kind": "ensures",
+      "expr": "ret.is_err() -> self.len() == old(self.len())"
+    },
+    "ringbuf::RingBuf::push#ensures.3": {
+      "kind": "ensures",
+      "expr": "ret.is_ok() && old(self.is_empty()) -> self.peek() == Some(b)"
+    },
+    "ringbuf::RingBuf::push#ensures.4": {
+      "kind": "ensures",
+      "expr": "!old(self.is_empty()) -> self.peek() == old(self.peek())"
+    },
+    "ringbuf::RingBuf::push_slice#ensures.0": {
+      "kind": "ensures",
+      "expr": "ret.is_ok() == (data.len() <= old(self.free()))"
+    },
+    "ringbuf::RingBuf::push_slice#ensures.1": {
+      "kind": "ensures",
+      "expr": "ret.is_ok() -> self.len() == old(self.len()) + data.len()"
+    },
+    "ringbuf::RingBuf::push_slice#ensures.2": {
+      "kind": "ensures",
+      "expr": "ret.is_err() -> self.len() == old(self.len())"
+    },
+    "ringbuf::RingBuf::push_slice#ensures.3": {
+      "kind": "ensures",
+      "expr": "ret.is_ok() && old(self.is_empty()) && !data.is_empty() -> self.peek() == Some(data[0])"
+    },
+    "ringbuf::RingBuf::push_slice#ensures.4": {
+      "kind": "ensures",
+      "expr": "!old(self.is_empty()) -> self.peek() == old(self.peek())"
+    }
+  },
+  "pure": [
+    "ringbuf::RingBuf::capacity",
+    "ringbuf::RingBuf::free",
+    "ringbuf::RingBuf::is_empty",
+    "ringbuf::RingBuf::is_full",
+    "ringbuf::RingBuf::len",
+    "ringbuf::RingBuf::peek"
+  ],
+  "trust": [],
+  "inv_checks": {
+    "ringbuf::RingBuf::capacity": "entry",
+    "ringbuf::RingBuf::clear": "entry_exit",
+    "ringbuf::RingBuf::free": "entry",
+    "ringbuf::RingBuf::is_empty": "entry",
+    "ringbuf::RingBuf::is_full": "entry",
+    "ringbuf::RingBuf::len": "entry",
+    "ringbuf::RingBuf::new": "ret",
+    "ringbuf::RingBuf::peek": "entry",
+    "ringbuf::RingBuf::pop": "entry_exit",
+    "ringbuf::RingBuf::pop_into": "entry_exit",
+    "ringbuf::RingBuf::push": "entry_exit",
+    "ringbuf::RingBuf::push_slice": "entry_exit"
+  }
+}

@@ -1,0 +1,3 @@
+# Kontra configuration.
+# Files (relative to this directory) allowed to contain allow(unsafe_code).
+unsafe_allow = []

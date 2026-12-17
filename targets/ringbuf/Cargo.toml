@@ -1,0 +1,18 @@
+[package]
+name = "ringbuf"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+description = "Single-owner byte ring buffer: Kontra's first target"
+
+[features]
+kontra = ["kontra/enabled"]
+
+[dependencies]
+kontra = { path = "../../rust/kontra" }
+
+[dev-dependencies]
+proptest = "1"
+
+[lints]
+workspace = true

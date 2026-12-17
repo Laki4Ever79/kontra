@@ -1,0 +1,4 @@
+# Fixture workspace for ck's discovery tests; never built.
+[workspace]
+members = ["targets/a", "tools/b"]
+resolver = "3"

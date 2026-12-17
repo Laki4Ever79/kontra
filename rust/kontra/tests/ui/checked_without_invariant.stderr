@@ -1,0 +1,25 @@
+error[E0599]: no method named `__kontra_check_invariants` found for reference `&S` in the current scope
+ --> tests/ui/checked_without_invariant.rs:2:1
+  |
+2 | #[kontra::checked]
+  | ^^^^^^^^^^^^^^^^^^ method not found in `&S`
+  |
+  = note: this error originates in the attribute macro `::kontra::contract` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `S` has no #[kontra::invariant]; add one (zero clauses is fine) to use #[kontra::checked]
+ --> tests/ui/checked_without_invariant.rs:3:6
+  |
+3 | impl S {
+  |      ^ unsatisfied trait bound
+  |
+help: the trait `kontra::HasInvariants` is not implemented for `S`
+ --> tests/ui/checked_without_invariant.rs:1:1
+  |
+1 | struct S;
+  | ^^^^^^^^
+note: required by a bound in `has`
+ --> tests/ui/checked_without_invariant.rs:2:1
+  |
+2 | #[kontra::checked]
+  | ^^^^^^^^^^^^^^^^^^ required by this bound in `has`
+  = note: this error originates in the attribute macro `kontra::checked` (in Nightly builds, run with -Z macro-backtrace for more info)
