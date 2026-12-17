@@ -126,5 +126,19 @@
     "ringbuf::RingBuf::len",
     "ringbuf::RingBuf::peek"
   ],
-  "trust": []
+  "trust": [],
+  "inv_checks": {
+    "ringbuf::RingBuf::capacity": "entry",
+    "ringbuf::RingBuf::clear": "entry_exit",
+    "ringbuf::RingBuf::free": "entry",
+    "ringbuf::RingBuf::is_empty": "entry",
+    "ringbuf::RingBuf::is_full": "entry",
+    "ringbuf::RingBuf::len": "entry",
+    "ringbuf::RingBuf::new": "ret",
+    "ringbuf::RingBuf::peek": "entry",
+    "ringbuf::RingBuf::pop": "entry_exit",
+    "ringbuf::RingBuf::pop_into": "entry_exit",
+    "ringbuf::RingBuf::push": "entry_exit",
+    "ringbuf::RingBuf::push_slice": "entry_exit"
+  }
 }
